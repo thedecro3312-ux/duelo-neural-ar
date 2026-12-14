@@ -25,7 +25,8 @@
   button{font-family:inherit; min-height:2.25rem; cursor:pointer}
   #stage{position:fixed; inset:0; touch-action:none; overflow:hidden}
   #bgCanvas,#cam,#fx{position:absolute; inset:0; width:100%; height:100%}
-  #cam{object-fit:cover; transform:scaleX(-1); opacity:0; transition:opacity .6s ease; background:#04070f}
+  /* Cámara trasera SIN espejo: se muestra tal cual la ve el teléfono */
+  #cam{object-fit:cover; opacity:0; transition:opacity .6s ease; background:#04070f}
   #cam.on{opacity:1}
   .vignette{position:absolute; inset:0; pointer-events:none;
     background:radial-gradient(ellipse at 50% 42%, transparent 46%, rgba(2,5,14,.55) 100%),
@@ -135,6 +136,10 @@
     color:var(--dim); background:var(--panel); border:1px solid var(--line); border-radius:99px; padding:5px 12px}
   #superiorMeter .pip{width:8px;height:8px;border-radius:50%;border:1px solid #ffd76a}
   #superiorMeter .pip.full{background:#ffd76a; box-shadow:0 0 8px #ffb02e}
+  .fs-btn{margin-left:auto; pointer-events:auto; background:var(--panel); border:1px solid var(--line);
+    border-radius:99px; padding:5px 14px; font-weight:700; font-size:.9rem; color:var(--ink);
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); white-space:nowrap}
+  .fs-btn:active{transform:scale(.97)}
   #hint{position:absolute; z-index:50; left:50%; transform:translateX(-50%);
     bottom:calc(var(--safe-b) + 10px); width:max-content; max-width:94vw; text-align:center;
     font-weight:700; font-size:1rem; letter-spacing:.03em; padding:6px 18px; border-radius:99px;
@@ -156,7 +161,7 @@
     padding:20px; background:radial-gradient(90% 70% at 50% 30%, rgba(16,42,86,.55), rgba(3,6,16,.82));
     transition:opacity .45s ease}
   #start.gone{opacity:0; pointer-events:none}
-  .start-card{width:min(440px,100%); text-align:center; padding:30px 26px 26px; border-radius:24px;
+  .start-card{width:min(440px,100%); max-height:100%; overflow-y:auto; text-align:center; padding:30px 26px 26px; border-radius:24px;
     background:rgba(8,16,36,.78); border:1px solid var(--line);
     box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 44px rgba(56,182,255,.18);
     backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px)}
@@ -192,6 +197,43 @@
   @media (max-height:560px){
     .start-card{padding:18px 20px} .start-card h1{font-size:1.3rem}
     .start-card p{font-size:.95rem; margin-top:8px} .pinch-demo{display:none}
+  }
+  /* ---------- Horizontal (teléfono acostado) ---------- */
+  @media (orientation:landscape) and (max-height:700px){
+    #hud{padding:calc(env(safe-area-inset-top,0px) + 6px) calc(env(safe-area-inset-right,0px) + 12px) 0 calc(env(safe-area-inset-left,0px) + 12px)}
+    #hud .brand{font-size:.88rem; padding-top:7px}
+    #hud .brand small{display:none}
+    .pill{padding:4px 11px; font-size:.9rem}
+    .icon-btn{width:37px; height:37px}
+    #statusRow{top:calc(env(safe-area-inset-top,0px) + 48px);
+      left:calc(env(safe-area-inset-left,0px) + 12px); right:calc(env(safe-area-inset-right,0px) + 12px)}
+    #handStatus{font-size:.84rem; padding:4px 11px}
+    #superiorMeter{font-size:.8rem; padding:5px 11px}
+    .fs-btn{font-size:.86rem; padding:4px 12px}
+    /* El abanico ocupa el centro inferior; la ayuda va a la esquina libre */
+    #hint{left:calc(env(safe-area-inset-left,0px) + 10px); transform:none; text-align:left;
+      max-width:min(240px,29vw); font-size:.86rem; line-height:1.25; padding:6px 13px;
+      border-radius:16px; bottom:calc(var(--safe-b) + 10px)}
+    #comboBar{left:auto; right:calc(env(safe-area-inset-right,0px) + 14px); transform:none;
+      width:130px; bottom:calc(var(--safe-b) + 16px)}
+    #toast{top:calc(env(safe-area-inset-top,0px) + 86px); font-size:.98rem}
+    #zone .zone-label{font-size:.6rem}
+    /* Monstruo centrado en la zona; el letrero flota a su derecha,
+       fuera del flujo, para no empujarlo ni invadir el abanico */
+    #monsterWrap .rays{width:250px; height:250px}
+    #banner{position:absolute; left:calc(100% + 14px); top:50%; transform:translateY(-50%);
+      margin-top:0; text-align:left; width:max-content; max-width:min(320px,32vw); padding:7px 16px 8px}
+    #banner .b-name{font-size:.98rem}
+    #banner .b-sub{font-size:.8rem}
+    /* Pantalla inicial compacta para la poca altura */
+    #start{padding:12px}
+    .start-card{width:min(560px,100%); padding:16px 24px 14px; border-radius:20px}
+    .start-card h1{font-size:1.28rem}
+    .start-card p{font-size:.98rem; margin:9px 0 2px}
+    .pinch-demo{display:none}
+    .btn-main{margin-top:11px; padding:11px 18px; font-size:1.05rem}
+    .btn-ghost{margin-top:8px; padding:9px 18px; font-size:.98rem}
+    .start-note{margin-top:9px; font-size:.82rem}
   }
   @media (prefers-reduced-motion:reduce){
     #zone .ring,#monsterWrap .rays{animation:none}
@@ -235,6 +277,7 @@
   <div id="statusRow">
     <span id="handStatus"><span class="sdot"></span><span id="handStatusText">Cámara apagada</span></span>
     <span id="superiorMeter" title="Invocaciones para la próxima IA Superior"></span>
+    <button class="fs-btn" id="fsBtn" type="button">Pantalla completa</button>
   </div>
 
   <div id="comboBar"><i id="comboBarFill"></i></div>
@@ -257,6 +300,7 @@
       </div>
       <button class="btn-main" id="startCamBtn">Toca para activar la cámara</button>
       <button class="btn-ghost" id="startTouchBtn">Jugar sin cámara (con el dedo)</button>
+      <button class="btn-ghost" id="startFsBtn" type="button">Pantalla completa (horizontal)</button>
       <div class="start-note">La cámara trasera detecta tu mano en el propio teléfono.
         Cada 5 invocaciones entra una <b>IA Superior</b> a tu mano.</div>
     </div>
@@ -393,7 +437,10 @@ function styleCardEl(el, data, w){
   el.style.setProperty("--cg2", n.soft);
   el.innerHTML = cardHTML(data);
 }
+function isLandscape(){ return W > H; }
 function cardSize(){
+  /* En horizontal manda la altura: cartas que caben entre la zona y el borde inferior */
+  if (isLandscape()) return clamp(Math.min(H * 0.225, W * 0.14), 70, 132);
   return clamp(Math.min(W * 0.27, H * 0.205), 74, 132);
 }
 function fanSlot(i, total){
@@ -401,15 +448,26 @@ function fanSlot(i, total){
   var spacing = cw * (W > 700 ? 0.84 : 0.64);
   var mid = (total - 1) / 2, off = i - mid;
   var safeB = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-b")) || 0;
+  var shortLand = isLandscape() && H <= 700;
+  /* Horizontal: abanico pegado al borde inferior, arco suave para no salirse */
+  var bottomGap = shortLand ? 18 : (W < 560 ? 82 : 58);
+  var arc = shortLand ? 3 : 7;
   return {
     x: W/2 + off * spacing,
-    y: H - ch/2 - (W < 560 ? 82 : 58) - Math.min(safeB, 60) + Math.abs(off) * Math.abs(off) * 7,
+    y: H - ch/2 - bottomGap - Math.min(safeB, 60) + Math.abs(off) * Math.abs(off) * arc,
     rot: off * 7
   };
 }
 function zoneGeom(){
+  if (isLandscape()){
+    return { x: W/2, y: H * 0.42, r: clamp(H * 0.21, 72, 172) };
+  }
   var r = clamp(Math.min(W, H) * 0.30, 88, 172);
   return { x: W/2, y: H * 0.37, r: r };
+}
+function monsterCardWidth(){
+  if (isLandscape()) return clamp(Math.min(W * 0.30, H * 0.30), 104, 238);
+  return clamp(Math.min(W * 0.46, H * 0.34), 140, 238);
 }
 function makeCard(data, fromSide){
   var el = document.createElement("div");
@@ -495,7 +553,7 @@ function drawBg(t){
   var g = bgCtx.createLinearGradient(0,0,0,H);
   g.addColorStop(0,"#0a1230"); g.addColorStop(.55,"#071026"); g.addColorStop(1,"#160b2e");
   bgCtx.fillStyle = g; bgCtx.fillRect(0,0,W,H);
-  var glow = bgCtx.createRadialGradient(W/2,H*0.37,10,W/2,H*0.37,Math.min(W,H)*0.62);
+  var glow = bgCtx.createRadialGradient(W/2,zoneGeom().y,10,W/2,zoneGeom().y,Math.min(W,H)*0.62);
   glow.addColorStop(0,"rgba(56,140,255,.20)"); glow.addColorStop(1,"rgba(56,140,255,0)");
   bgCtx.fillStyle = glow; bgCtx.fillRect(0,0,W,H);
   stars.forEach(function(s){
@@ -581,12 +639,13 @@ function summon(card){
   setTimeout(drawReplacement, 750);
   layoutFan();
 }
-var monsterTimer = null;
+var monsterTimer = null, lastMonster = null;
 function showMonster(d){
+  lastMonster = d;
   var n = NUCLEOS[d.nucleo];
   monsterWrap.style.setProperty("--c", n.color);
   monsterWrap.style.setProperty("--cg", n.glow);
-  var bigW = clamp(Math.min(W * 0.46, H * 0.34), 140, 238);
+  var bigW = monsterCardWidth();
   var holder = $("monsterCard");
   holder.innerHTML = "";
   var el = document.createElement("div");
@@ -729,12 +788,16 @@ function stopCamera(){
   if (grabbed && grabbed.source === "hand") dropCard(grabbed.card.x - grabbed.offX, grabbed.card.y - grabbed.offY);
 }
 
-/* Landmark normalizado -> pantalla, con recorte "cover" y espejo horizontal */
+/* Landmark normalizado -> pantalla, con recorte "cover" y SIN espejo.
+   El video se muestra natural (cámara trasera), así que lm.x va directo:
+   mano a la derecha en el encuadre = cursor a la derecha en pantalla,
+   y los puntos caen justo sobre los dedos. El término (W-dw)/2 es el
+   desplazamiento del recorte cover (negativo cuando sobra ancho). */
 function lmToScreen(lm){
   var vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
   var scale = Math.max(W / vw, H / vh);
   var dw = vw * scale, dh = vh * scale;
-  return { x: (W - dw)/2 + (1 - lm.x) * dw, y: (H - dh)/2 + lm.y * dh };
+  return { x: (W - dw)/2 + lm.x * dw, y: (H - dh)/2 + lm.y * dh };
 }
 var FINGERTIPS = [4, 8, 12, 16, 20];
 var CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
@@ -816,9 +879,14 @@ function resize(){
   zoneEl.style.width = z.r*2 + "px"; zoneEl.style.height = z.r*2 + "px";
   monsterWrap.style.top = z.y + "px";
   hand.forEach(function(c){ styleCardEl(c.el, c.data, cardSize()); });
+  var monsterEl = $("monsterCard").firstChild;
+  if (monsterEl && lastMonster) styleCardEl(monsterEl, lastMonster, monsterCardWidth());
   layoutFan();
 }
 window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", function(){
+  setTimeout(resize, 60); setTimeout(resize, 300);
+});
 
 function frame(now){
   requestAnimationFrame(frame);
@@ -876,6 +944,46 @@ function begin(withCamera){
   else { setStatus("Modo táctil: arrastra las cartas", ""); updateHint(); }
   toast(withCamera ? "Muestra tu mano a la cámara y pellizca una carta" : "Arrastra una carta al centro para invocarla", 3000);
 }
+/* ================= Pantalla completa + horizontal ================= */
+function updateFsLabels(){
+  var active = !!document.fullscreenElement;
+  $("fsBtn").textContent = active ? "Salir de pantalla completa" : "Pantalla completa";
+  $("startFsBtn").textContent = active ? "Salir de pantalla completa" : "Pantalla completa (horizontal)";
+}
+function toggleFullscreen(){
+  if (document.fullscreenElement){
+    if (screen.orientation && screen.orientation.unlock){
+      try { screen.orientation.unlock(); } catch(e){}
+    }
+    if (document.exitFullscreen) document.exitFullscreen().catch(function(){});
+    return;
+  }
+  var el = document.documentElement;
+  if (!el.requestFullscreen){
+    toast("Este navegador no permite pantalla completa. Gira el teléfono para jugar en horizontal.", 3400);
+    return;
+  }
+  var entered;
+  try { entered = el.requestFullscreen(); }
+  catch(e){ entered = null; }
+  Promise.resolve(entered).then(function(){
+    /* Android Chrome: tras entrar a pantalla completa se puede fijar horizontal.
+       Si el navegador no lo permite, se sigue en la orientación actual. */
+    if (screen.orientation && screen.orientation.lock){
+      var locked = screen.orientation.lock("landscape");
+      if (locked && locked.catch) locked.catch(function(){});
+    }
+  }).catch(function(){
+    toast("No se pudo entrar a pantalla completa. Gira el teléfono para jugar en horizontal.", 3400);
+  });
+}
+$("fsBtn").addEventListener("click", toggleFullscreen);
+$("startFsBtn").addEventListener("click", toggleFullscreen);
+document.addEventListener("fullscreenchange", function(){
+  updateFsLabels();
+  setTimeout(resize, 60); setTimeout(resize, 300);
+});
+
 $("startCamBtn").addEventListener("click", function(){ begin(true); });
 $("startTouchBtn").addEventListener("click", function(){ begin(false); });
 $("camBtn").addEventListener("click", function(){
