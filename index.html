@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>DUELO NEURAL AR — Cartas flotantes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --logic:#38b6ff; --network:#2fe07a; --chaos:#b45cff; --energy:#ff8a2a;
+    --ink:#eaf4ff; --dim:#9db8d6; --panel:rgba(8,16,34,.72); --line:rgba(120,190,255,.35);
+    --safe-b:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0; overflow:hidden; background:#04070f; color:var(--ink);
+    font-family:"Rajdhani","Segoe UI",system-ui,sans-serif;
+    overscroll-behavior:none; user-select:none; -webkit-user-select:none;
+  }
+  button{font-family:inherit; min-height:2.25rem; cursor:pointer}
+  #stage{position:fixed; inset:0; touch-action:none; overflow:hidden}
+  #bgCanvas,#cam,#fx{position:absolute; inset:0; width:100%; height:100%}
+  #cam{object-fit:cover; transform:scaleX(-1); opacity:0; transition:opacity .6s ease; background:#04070f}
+  #cam.on{opacity:1}
+  .vignette{position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 42%, transparent 46%, rgba(2,5,14,.55) 100%),
+               linear-gradient(180deg, rgba(2,5,14,.45), transparent 22%, transparent 72%, rgba(2,5,14,.55));}
+  #fx{pointer-events:none; z-index:40}
+
+  /* ---------- Zona de invocación ---------- */
+  #zone{position:absolute; z-index:5; transform:translate(-50%,-50%); pointer-events:none;
+    border-radius:50%; display:grid; place-items:center; text-align:center}
+  #zone .ring{position:absolute; inset:0; border-radius:50%;
+    border:2px dashed rgba(140,215,255,.65);
+    box-shadow:0 0 34px rgba(56,182,255,.30), inset 0 0 44px rgba(56,182,255,.16);
+    animation:zoneSpin 26s linear infinite}
+  #zone .ring2{position:absolute; inset:9%; border-radius:50%;
+    border:1px solid rgba(140,215,255,.30); animation:zonePulse 2.6s ease-in-out infinite}
+  #zone .zone-label{position:relative; font-family:"Orbitron",sans-serif; font-size:.68rem;
+    letter-spacing:.28em; color:#bfe6ff; text-shadow:0 0 12px rgba(56,182,255,.9);
+    padding:0 18%; line-height:1.5; transition:opacity .3s}
+  #zone.hot .ring{border-color:#fff; box-shadow:0 0 60px rgba(140,225,255,.85), inset 0 0 70px rgba(120,210,255,.45)}
+  #zone.occupied .zone-label{opacity:0}
+  @keyframes zoneSpin{to{transform:rotate(360deg)}}
+  @keyframes zonePulse{0%,100%{transform:scale(1);opacity:.7}50%{transform:scale(1.05);opacity:1}}
+
+  /* ---------- Cartas ---------- */
+  .card{position:absolute; left:0; top:0; z-index:20; will-change:transform; pointer-events:none;
+    border-radius:12px; padding:7px; color:var(--ink);
+    background:linear-gradient(160deg, rgba(20,34,64,.96), rgba(7,12,26,.97) 55%, rgba(16,24,48,.96));
+    border:2px solid var(--c);
+    box-shadow:0 10px 28px rgba(0,0,0,.55), 0 0 18px var(--cg), inset 0 0 22px rgba(0,0,0,.55)}
+  .card .inner{height:100%; border:1px solid rgba(255,255,255,.16); border-radius:8px;
+    display:flex; flex-direction:column; padding:6px 7px; overflow:hidden; position:relative;
+    background:radial-gradient(120% 70% at 50% 0%, var(--cg2), transparent 60%)}
+  .card .nucleo{display:flex; align-items:center; gap:5px; font-family:"Orbitron",sans-serif;
+    font-size:.55rem; letter-spacing:.22em; color:var(--c)}
+  .card .nucleo .dot{width:8px;height:8px;border-radius:50%;background:var(--c);
+    box-shadow:0 0 9px var(--c); flex:none}
+  .card .art{flex:1; display:grid; place-items:center; min-height:0}
+  .card .art svg{width:72%; max-height:100%; filter:drop-shadow(0 0 10px var(--cg))}
+  .card .name{font-weight:700; font-size:.86rem; line-height:1.08; text-align:center;
+    text-shadow:0 1px 6px rgba(0,0,0,.8)}
+  .card .stats{display:flex; justify-content:space-between; gap:4px; margin-top:4px;
+    font-family:"Orbitron",sans-serif; font-size:.62rem}
+  .card .stats b{color:#fff}
+  .card .stats span{color:var(--dim); letter-spacing:.08em}
+  .card .sup-tag{position:absolute; top:5px; right:5px; font-family:"Orbitron",sans-serif;
+    font-size:.48rem; letter-spacing:.14em; color:#0a1020; background:linear-gradient(90deg,#ffd76a,#ffb02e);
+    padding:2px 5px; border-radius:99px; font-weight:800}
+  .card.hover{box-shadow:0 16px 36px rgba(0,0,0,.6), 0 0 34px var(--c), inset 0 0 22px rgba(0,0,0,.5)}
+  .card.grabbed{box-shadow:0 22px 44px rgba(0,0,0,.65), 0 0 46px var(--c), inset 0 0 22px rgba(0,0,0,.45)}
+
+  /* ---------- Monstruo invocado ---------- */
+  #monsterWrap{position:absolute; z-index:15; left:50%; top:37%; pointer-events:none;
+    transform:translate(-50%,-50%) scale(.2); opacity:0;
+    transition:transform .55s cubic-bezier(.18,1.45,.36,1), opacity .3s ease;
+    display:flex; flex-direction:column; align-items:center}
+  #monsterWrap.show{opacity:1; transform:translate(-50%,-54%) scale(1)}
+  #monsterWrap.show.superior{transform:translate(-50%,-56%) scale(1.16)}
+  #monsterWrap.settled{transform:translate(-50%,-58%) scale(.56); transition:transform .8s ease}
+  #monsterWrap .rays{position:absolute; left:50%; top:44%; width:340px; height:340px;
+    transform:translate(-50%,-50%); border-radius:50%; opacity:.5; z-index:-1;
+    background:repeating-conic-gradient(from 0deg, var(--cg) 0deg 7deg, transparent 7deg 20deg);
+    -webkit-mask-image:radial-gradient(circle,#000 0%,transparent 68%);
+            mask-image:radial-gradient(circle,#000 0%,transparent 68%);
+    animation:zoneSpin 14s linear infinite}
+  #monsterWrap .card{position:relative}
+  #banner{margin-top:12px; text-align:center; padding:7px 20px 8px; border-radius:12px;
+    background:var(--panel); border:1px solid var(--c); box-shadow:0 0 26px var(--cg);
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px)}
+  #banner .b-name{font-family:"Orbitron",sans-serif; font-weight:800; font-size:1.05rem; letter-spacing:.04em}
+  #banner .b-sub{font-size:.85rem; color:var(--dim); letter-spacing:.14em; font-weight:600}
+  #banner .b-sub b{color:#fff}
+  .float-pts{position:absolute; z-index:45; font-family:"Orbitron",sans-serif; font-weight:800;
+    color:#ffd76a; text-shadow:0 0 14px rgba(255,176,46,.9); pointer-events:none;
+    transform:translate(-50%,-50%); animation:floatUp 1.5s ease-out forwards}
+  @keyframes floatUp{0%{opacity:0; margin-top:16px}18%{opacity:1}100%{opacity:0; margin-top:-64px}}
+  .shake{animation:shake .45s ease}
+  @keyframes shake{0%,100%{transform:translate(0,0)}25%{transform:translate(5px,-4px)}
+    50%{transform:translate(-6px,3px)}75%{transform:translate(4px,4px)}}
+
+  /* ---------- HUD ---------- */
+  #hud{position:absolute; z-index:50; top:0; left:0; right:0;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0;
+    display:flex; align-items:flex-start; gap:10px; pointer-events:none}
+  #hud .brand{font-family:"Orbitron",sans-serif; font-weight:800; font-size:.95rem; letter-spacing:.12em;
+    text-shadow:0 0 16px rgba(56,182,255,.75); line-height:1.15}
+  #hud .brand small{display:block; font-size:.58rem; letter-spacing:.34em; color:var(--dim); font-weight:600}
+  .hud-right{margin-left:auto; display:flex; align-items:center; gap:8px; pointer-events:auto}
+  .pill{background:var(--panel); border:1px solid var(--line); border-radius:99px;
+    padding:5px 13px; font-weight:700; font-size:.92rem; backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px); white-space:nowrap}
+  .pill .lbl{color:var(--dim); font-size:.72rem; letter-spacing:.14em; margin-right:5px}
+  .pill.combo-hot{border-color:#ffb02e; color:#ffd76a; box-shadow:0 0 18px rgba(255,176,46,.45)}
+  .icon-btn{width:40px; height:40px; border-radius:50%; border:1px solid var(--line);
+    background:var(--panel); color:var(--ink); display:grid; place-items:center; padding:0;
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px)}
+  .icon-btn svg{width:20px;height:20px}
+  .icon-btn.off{opacity:.45}
+  #statusRow{position:absolute; z-index:50; top:calc(env(safe-area-inset-top,0px) + 58px);
+    left:12px; right:12px; display:flex; gap:8px; align-items:center; pointer-events:none; flex-wrap:wrap}
+  #handStatus{display:inline-flex; align-items:center; gap:7px; font-size:.85rem; font-weight:600;
+    background:var(--panel); border:1px solid var(--line); border-radius:99px; padding:4px 12px;
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px)}
+  #handStatus .sdot{width:9px;height:9px;border-radius:50%;background:#8aa3c0; flex:none}
+  #handStatus.ok .sdot{background:var(--network); box-shadow:0 0 10px var(--network)}
+  #handStatus.warn .sdot{background:#ffb02e; box-shadow:0 0 10px #ffb02e}
+  #superiorMeter{display:inline-flex; align-items:center; gap:6px; font-size:.8rem; font-weight:600;
+    color:var(--dim); background:var(--panel); border:1px solid var(--line); border-radius:99px; padding:5px 12px}
+  #superiorMeter .pip{width:8px;height:8px;border-radius:50%;border:1px solid #ffd76a}
+  #superiorMeter .pip.full{background:#ffd76a; box-shadow:0 0 8px #ffb02e}
+  #hint{position:absolute; z-index:50; left:50%; transform:translateX(-50%);
+    bottom:calc(var(--safe-b) + 10px); width:max-content; max-width:94vw; text-align:center;
+    font-weight:700; font-size:1rem; letter-spacing:.03em; padding:6px 18px; border-radius:99px;
+    background:var(--panel); border:1px solid var(--line); pointer-events:none;
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px)}
+  #comboBar{position:absolute; z-index:50; left:50%; transform:translateX(-50%);
+    bottom:calc(var(--safe-b) + 52px); width:150px; height:5px; border-radius:99px;
+    background:rgba(255,255,255,.14); overflow:hidden; opacity:0; transition:opacity .3s; pointer-events:none}
+  #comboBar.on{opacity:1}
+  #comboBar i{display:block; height:100%; background:linear-gradient(90deg,#ffb02e,#ffd76a); border-radius:99px}
+  #toast{position:absolute; z-index:60; left:50%; top:19%; transform:translate(-50%,-8px);
+    max-width:92vw; text-align:center; font-weight:700; font-size:1.05rem; padding:9px 20px;
+    border-radius:14px; background:rgba(10,20,42,.88); border:1px solid var(--line);
+    opacity:0; pointer-events:none; transition:opacity .3s, transform .3s}
+  #toast.on{opacity:1; transform:translate(-50%,0)}
+
+  /* ---------- Pantalla inicial ---------- */
+  #start{position:absolute; inset:0; z-index:80; display:flex; align-items:center; justify-content:center;
+    padding:20px; background:radial-gradient(90% 70% at 50% 30%, rgba(16,42,86,.55), rgba(3,6,16,.82));
+    transition:opacity .45s ease}
+  #start.gone{opacity:0; pointer-events:none}
+  .start-card{width:min(440px,100%); text-align:center; padding:30px 26px 26px; border-radius:24px;
+    background:rgba(8,16,36,.78); border:1px solid var(--line);
+    box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 44px rgba(56,182,255,.18);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px)}
+  .start-card h1{font-family:"Orbitron",sans-serif; font-size:1.7rem; margin:0; letter-spacing:.1em;
+    background:linear-gradient(90deg,var(--logic),var(--chaos),var(--energy));
+    -webkit-background-clip:text; background-clip:text; color:transparent}
+  .start-card .sub{letter-spacing:.42em; font-size:.72rem; color:var(--dim); font-weight:700; margin-top:4px}
+  .start-card p{font-size:1.06rem; line-height:1.45; color:#cfe2f7; margin:16px 0 6px}
+  .pinch-demo{display:flex; justify-content:center; margin:10px 0 2px}
+  .btn-main{display:block; width:100%; margin-top:18px; padding:15px 18px; border:none; border-radius:16px;
+    font-size:1.15rem; font-weight:700; color:#06101f;
+    background:linear-gradient(90deg,#4fc3ff,#2fe07a); box-shadow:0 10px 30px rgba(47,224,122,.35)}
+  .btn-main:active{transform:scale(.98)}
+  .btn-ghost{display:block; width:100%; margin-top:10px; padding:12px 18px; border-radius:16px;
+    font-size:1.02rem; font-weight:700; color:var(--ink);
+    background:rgba(255,255,255,.06); border:1px solid var(--line)}
+  .start-note{font-size:.86rem; color:var(--dim); margin-top:14px; line-height:1.4}
+  @media (max-width:560px){
+    #hud{gap:6px; padding-left:10px; padding-right:10px}
+    #hud .brand{font-size:.78rem; letter-spacing:.06em; white-space:nowrap; padding-top:9px}
+    #hud .brand small{display:none}
+    .hud-right{gap:6px}
+    .pill{padding:5px 9px; font-size:.88rem}
+    .pill .lbl{display:none}
+    #scorePill::before{content:"★ "; color:#ffd76a}
+    .icon-btn{width:36px; height:36px}
+    #statusRow{top:calc(env(safe-area-inset-top,0px) + 54px); left:10px; right:10px}
+    #handStatus{font-size:.8rem; padding:4px 10px}
+    #superiorMeter{font-size:.76rem; padding:5px 10px}
+    #hint{font-size:.92rem; padding:6px 14px; line-height:1.25}
+    #comboBar{bottom:calc(var(--safe-b) + 88px)}
+  }
+  @media (max-height:560px){
+    .start-card{padding:18px 20px} .start-card h1{font-size:1.3rem}
+    .start-card p{font-size:.95rem; margin-top:8px} .pinch-demo{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #zone .ring,#monsterWrap .rays{animation:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bgCanvas"></canvas>
+  <video id="cam" playsinline muted autoplay></video>
+  <div class="vignette"></div>
+
+  <div id="zone" aria-hidden="true">
+    <div class="ring"></div><div class="ring2"></div>
+    <div class="zone-label">ZONA DE<br>INVOCACIÓN</div>
+  </div>
+
+  <div id="monsterWrap" aria-hidden="true">
+    <div class="rays"></div>
+    <div id="monsterCard"></div>
+    <div id="banner"><div class="b-name"></div><div class="b-sub"></div></div>
+  </div>
+
+  <div id="cardLayer"></div>
+  <canvas id="fx"></canvas>
+
+  <header id="hud">
+    <div class="brand">DUELO NEURAL<small>CARTAS FLOTANTES · AR</small></div>
+    <div class="hud-right">
+      <div class="pill" id="scorePill"><span class="lbl">PUNTOS</span><span id="scoreVal">0</span></div>
+      <div class="pill" id="comboPill"><span class="lbl">COMBO</span><span id="comboVal">×0</span></div>
+      <button class="icon-btn" id="soundBtn" aria-label="Activar o silenciar sonido" title="Sonido">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>
+      </button>
+      <button class="icon-btn off" id="camBtn" aria-label="Activar o apagar la cámara" title="Cámara">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="statusRow">
+    <span id="handStatus"><span class="sdot"></span><span id="handStatusText">Cámara apagada</span></span>
+    <span id="superiorMeter" title="Invocaciones para la próxima IA Superior"></span>
+  </div>
+
+  <div id="comboBar"><i id="comboBarFill"></i></div>
+  <div id="hint">Pellizca una carta y llévala al centro</div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <div id="start">
+    <div class="start-card">
+      <h1>DUELO NEURAL</h1>
+      <div class="sub">CARTAS FLOTANTES · AR</div>
+      <p>Tus cartas flotan en tu cuarto. <b>Pellizca</b> una con el pulgar y el índice,
+         llévala a la zona del centro y suéltala para invocarla.</p>
+      <div class="pinch-demo" aria-hidden="true">
+        <svg width="120" height="64" viewBox="0 0 120 64" fill="none">
+          <circle cx="60" cy="32" r="17" stroke="#4fc3ff" stroke-width="2" stroke-dasharray="4 5"/>
+          <circle cx="52" cy="24" r="6" fill="#2fe07a"/>
+          <circle cx="68" cy="40" r="6" fill="#ffb02e"/>
+          <path d="M52 24 L30 8 M68 40 L92 56" stroke="#9db8d6" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <button class="btn-main" id="startCamBtn">Toca para activar la cámara</button>
+      <button class="btn-ghost" id="startTouchBtn">Jugar sin cámara (con el dedo)</button>
+      <div class="start-note">La cámara trasera detecta tu mano en el propio teléfono.
+        Cada 5 invocaciones entra una <b>IA Superior</b> a tu mano.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= Datos ================= */
+var NUCLEOS = {
+  Logic:   { color:"#38b6ff", glow:"rgba(56,182,255,.55)",  soft:"rgba(56,182,255,.20)" },
+  Network: { color:"#2fe07a", glow:"rgba(47,224,122,.55)",  soft:"rgba(47,224,122,.20)" },
+  Chaos:   { color:"#b45cff", glow:"rgba(180,92,255,.60)",  soft:"rgba(180,92,255,.22)" },
+  Energy:  { color:"#ff8a2a", glow:"rgba(255,138,42,.55)",  soft:"rgba(255,138,42,.20)" }
+};
+var GLYPHS = {
+  Logic: '<svg viewBox="0 0 100 100" fill="none" stroke="COLOR" stroke-width="4" stroke-linecap="round"><rect x="30" y="30" width="40" height="40" rx="6"/><rect x="43" y="43" width="14" height="14" rx="3" fill="COLOR" stroke="none"/><path d="M42 30V16M58 30V16M42 84V70M58 84V70M30 42H16M30 58H16M84 42H70M84 58H70"/></svg>',
+  Network:'<svg viewBox="0 0 100 100" fill="none" stroke="COLOR" stroke-width="4" stroke-linecap="round"><path d="M50 18 78 34v32L50 82 22 66V34z"/><circle cx="50" cy="50" r="7" fill="COLOR" stroke="none"/><path d="M50 18v25M78 34 57 46M78 66 57 54M50 82V57M22 66l21-12M22 34l21 12"/></svg>',
+  Chaos:  '<svg viewBox="0 0 100 100" fill="none" stroke="COLOR" stroke-width="4" stroke-linecap="round"><path d="M50 12 58 40 86 32 64 52 84 74 56 62 50 90 42 62 14 74 36 50 14 30 42 40z" stroke-linejoin="round"/><circle cx="50" cy="51" r="6" fill="COLOR" stroke="none"/></svg>',
+  Energy: '<svg viewBox="0 0 100 100" fill="none" stroke="COLOR" stroke-width="4" stroke-linejoin="round"><path d="M56 8 24 56h20l-8 36 38-52H52z" fill="COLOR" fill-opacity=".25"/></svg>'
+};
+var POOL = [
+  { name:"Glitch Supremo",          nucleo:"Chaos",   atk:2800, def:2300, superior:false },
+  { name:"Titán de Plasma",         nucleo:"Energy",  atk:2900, def:2400, superior:false },
+  { name:"La Colmena Central",      nucleo:"Network", atk:2600, def:2900, superior:false },
+  { name:"Omni-Procesador",         nucleo:"Logic",   atk:2700, def:2700, superior:false },
+  { name:"Plaga Final",             nucleo:"Chaos",   atk:3100, def:2600, superior:true },
+  { name:"Procesador Infinito",     nucleo:"Logic",   atk:3200, def:2800, superior:true },
+  { name:"Núcleo de Fusión",        nucleo:"Energy",  atk:3300, def:2200, superior:true },
+  { name:"Mente Maestra Artificial",nucleo:"Logic",   atk:3000, def:3000, superior:true },
+  { name:"Reina Suprema de la Colmena", nucleo:"Network", atk:2700, def:2800, superior:true },
+  { name:"Generador de Tormenta",   nucleo:"Energy",  atk:3000, def:2400, superior:true },
+  { name:"Error Crítico",           nucleo:"Chaos",   atk:2900, def:2400, superior:true },
+  { name:"Colmena Infinita",        nucleo:"Network", atk:2600, def:2600, superior:true }
+];
+
+/* ================= Estado ================= */
+var stage = document.getElementById("stage");
+var bgCanvas = document.getElementById("bgCanvas"), bgCtx = bgCanvas.getContext("2d");
+var fx = document.getElementById("fx"), fxCtx = fx.getContext("2d");
+var video = document.getElementById("cam");
+var zoneEl = document.getElementById("zone");
+var cardLayer = document.getElementById("cardLayer");
+var monsterWrap = document.getElementById("monsterWrap");
+var W = 0, H = 0, DPR = 1;
+var started = false, camOn = false, camStream = null;
+var score = 0, combo = 0, summons = 0, lastSummonAt = 0;
+var hand = [];            // cartas en la mano
+var grabbed = null;       // {card, source, offX, offY, startX, startY}
+var particles = [], stars = [];
+var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* Rastreo de mano */
+var handsModel = null, handsReady = false, handsLoading = false, inferBusy = false, lastInferAt = 0, inferFails = 0;
+var landmarks = null, lastHandAt = 0;
+var cursor = { x:-999, y:-999, tx:-999, ty:-999, visible:false };
+var pinching = false;
+var PINCH_ON = 0.34, PINCH_OFF = 0.52;   // distancia pulgar-índice / tamaño de la mano (histéresis)
+var inferCanvas = document.createElement("canvas");
+
+/* ================= Utilidades ================= */
+function $(id){ return document.getElementById(id); }
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function lerp(a,b,t){ return a + (b-a)*t; }
+function dist(x1,y1,x2,y2){ var dx=x2-x1, dy=y2-y1; return Math.sqrt(dx*dx+dy*dy); }
+var toastTimer = null;
+function toast(msg, ms){
+  var t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("on"); }, ms || 2400);
+}
+var lastStatus = "";
+function setStatus(text, cls){
+  var key = text + "|" + (cls || "");
+  if (key === lastStatus) return;
+  lastStatus = key;
+  $("handStatusText").textContent = text;
+  $("handStatus").className = cls || "";
+}
+function updateHint(){
+  $("hint").textContent = (camOn && handsReady)
+    ? "Pellizca una carta y llévala al centro"
+    : "Arrastra una carta al centro para invocarla";
+}
+
+/* ================= Audio procedural ================= */
+var audioCtx = null, soundOn = true;
+function initAudio(){
+  if (audioCtx) { if (audioCtx.state === "suspended") audioCtx.resume(); return; }
+  try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ audioCtx = null; }
+}
+function tone(freq, dur, type, vol, delay, slideTo){
+  if (!audioCtx || !soundOn) return;
+  var t0 = audioCtx.currentTime + (delay || 0);
+  var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol || 0.12, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function sfxGrab(){ tone(520, .12, "sine", .07, 0, 780); }
+function sfxReturn(){ tone(340, .18, "sine", .06, 0, 220); }
+function sfxSummon(superior){
+  tone(180, .7, "sawtooth", .05, 0, 720);
+  tone(523, .5, "triangle", .13, .08); tone(659, .5, "triangle", .13, .16);
+  tone(784, .7, "triangle", .15, .24); tone(1047, .9, "sine", .14, .32);
+  if (superior){
+    tone(65, 1.1, "sine", .30, 0, 40);
+    tone(1319, 1.0, "triangle", .14, .45); tone(1568, 1.2, "sine", .13, .58);
+    tone(2093, 1.3, "sine", .10, .72);
+  }
+}
+
+/* ================= Cartas ================= */
+function cardHTML(data){
+  var n = NUCLEOS[data.nucleo];
+  return '<div class="inner">'
+    + (data.superior ? '<div class="sup-tag">IA SUPERIOR</div>' : '')
+    + '<div class="nucleo"><span class="dot"></span>' + data.nucleo.toUpperCase() + '</div>'
+    + '<div class="art">' + GLYPHS[data.nucleo].split("COLOR").join(n.color) + '</div>'
+    + '<div class="name">' + data.name + '</div>'
+    + '<div class="stats"><span>ATK <b>' + data.atk + '</b></span><span>DEF <b>' + data.def + '</b></span></div>'
+    + '</div>';
+}
+function styleCardEl(el, data, w){
+  var n = NUCLEOS[data.nucleo];
+  el.className = "card";
+  el.style.width = w + "px"; el.style.height = Math.round(w * 1.42) + "px";
+  el.style.setProperty("--c", n.color);
+  el.style.setProperty("--cg", n.glow);
+  el.style.setProperty("--cg2", n.soft);
+  el.innerHTML = cardHTML(data);
+}
+function cardSize(){
+  return clamp(Math.min(W * 0.27, H * 0.205), 74, 132);
+}
+function fanSlot(i, total){
+  var cw = cardSize(), ch = cw * 1.42;
+  var spacing = cw * (W > 700 ? 0.84 : 0.64);
+  var mid = (total - 1) / 2, off = i - mid;
+  var safeB = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-b")) || 0;
+  return {
+    x: W/2 + off * spacing,
+    y: H - ch/2 - (W < 560 ? 82 : 58) - Math.min(safeB, 60) + Math.abs(off) * Math.abs(off) * 7,
+    rot: off * 7
+  };
+}
+function zoneGeom(){
+  var r = clamp(Math.min(W, H) * 0.30, 88, 172);
+  return { x: W/2, y: H * 0.37, r: r };
+}
+function makeCard(data, fromSide){
+  var el = document.createElement("div");
+  styleCardEl(el, data, cardSize());
+  cardLayer.appendChild(el);
+  var c = { data:data, el:el, x: fromSide ? W + 120 : W/2, y: H * 0.72,
+            rot: fromSide ? 24 : 0, scale:1, tx:0, ty:0, trot:0, tscale:1,
+            phase: Math.random() * Math.PI * 2, summoning:false };
+  return c;
+}
+function layoutFan(){
+  hand.forEach(function(c, i){
+    var s = fanSlot(i, hand.length);
+    c.tx = s.x; c.ty = s.y; c.trot = s.rot; c.tscale = 1;
+    c.el.style.zIndex = 20 + i;
+  });
+}
+function pickData(forceSuperior){
+  var inHand = hand.map(function(c){ return c.data.name; });
+  var cands = POOL.filter(function(p){
+    return inHand.indexOf(p.name) === -1 && (forceSuperior ? p.superior : true);
+  });
+  if (!forceSuperior && Math.random() < 0.62){
+    var base = cands.filter(function(p){ return !p.superior; });
+    if (base.length) cands = base;
+  }
+  return cands[Math.floor(Math.random() * cands.length)];
+}
+function dealInitial(){
+  var first = [POOL[0], POOL[1], POOL[5], POOL[2], POOL[3]]; // 4 base + 1 superior al centro
+  hand = first.map(function(d){ return makeCard(d, false); });
+  layoutFan();
+  hand.forEach(function(c){ c.x = c.tx; c.y = H + 160; c.rot = c.trot; });
+}
+function drawReplacement(){
+  var nextIsFifth = ((summons + 1) % 5 === 0);
+  var data = pickData(nextIsFifth);
+  var c = makeCard(data, true);
+  hand.push(c); layoutFan();
+  if (nextIsFifth) toast("¡Una IA Superior entró a tu mano!", 2600);
+}
+
+/* ================= HUD ================= */
+function updateHUD(){
+  $("scoreVal").textContent = score;
+  $("comboVal").textContent = "×" + combo;
+  $("comboPill").classList.toggle("combo-hot", combo >= 3);
+  var meter = $("superiorMeter"), done = summons % 5, html = "IA Superior ";
+  for (var i = 0; i < 5; i++) html += '<span class="pip' + (i < done ? " full" : "") + '"></span>';
+  meter.innerHTML = html;
+}
+
+/* ================= Partículas ================= */
+function burst(x, y, color, count, power){
+  for (var i = 0; i < count; i++){
+    var a = Math.random() * Math.PI * 2, sp = (0.6 + Math.random() * 2.6) * (power || 1);
+    particles.push({ x:x, y:y, vx:Math.cos(a)*sp*2.2, vy:Math.sin(a)*sp*2.2 - 1.6,
+      life:1, decay:0.008 + Math.random()*0.014, size:2 + Math.random()*4,
+      color: Math.random() < 0.3 ? "#ffffff" : color });
+  }
+}
+function drawParticles(){
+  particles = particles.filter(function(p){ return p.life > 0; });
+  particles.forEach(function(p){
+    p.x += p.vx; p.y += p.vy; p.vy += 0.045; p.vx *= 0.985; p.life -= p.decay;
+    fxCtx.globalAlpha = Math.max(p.life, 0);
+    fxCtx.fillStyle = p.color;
+    fxCtx.shadowColor = p.color; fxCtx.shadowBlur = 10;
+    fxCtx.beginPath(); fxCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI*2); fxCtx.fill();
+  });
+  fxCtx.globalAlpha = 1; fxCtx.shadowBlur = 0;
+}
+
+/* ================= Fondo de respaldo ================= */
+function makeStars(){
+  stars = [];
+  for (var i = 0; i < 150; i++)
+    stars.push({ x:Math.random(), y:Math.random(), r:Math.random()*1.7+0.4,
+                 p:Math.random()*Math.PI*2, s:0.4+Math.random()*1.2 });
+}
+function drawBg(t){
+  if (camOn) { bgCtx.clearRect(0,0,W,H); return; }
+  var g = bgCtx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,"#0a1230"); g.addColorStop(.55,"#071026"); g.addColorStop(1,"#160b2e");
+  bgCtx.fillStyle = g; bgCtx.fillRect(0,0,W,H);
+  var glow = bgCtx.createRadialGradient(W/2,H*0.37,10,W/2,H*0.37,Math.min(W,H)*0.62);
+  glow.addColorStop(0,"rgba(56,140,255,.20)"); glow.addColorStop(1,"rgba(56,140,255,0)");
+  bgCtx.fillStyle = glow; bgCtx.fillRect(0,0,W,H);
+  stars.forEach(function(s){
+    var tw = reducedMotion ? 0.8 : 0.55 + 0.45 * Math.sin(t*0.001*s.s + s.p);
+    bgCtx.globalAlpha = tw; bgCtx.fillStyle = "#cfe6ff";
+    bgCtx.beginPath(); bgCtx.arc(s.x*W, s.y*H, s.r, 0, Math.PI*2); bgCtx.fill();
+  });
+  bgCtx.globalAlpha = 1;
+  /* rejilla del suelo, guiño AR */
+  bgCtx.strokeStyle = "rgba(80,170,255,.13)"; bgCtx.lineWidth = 1;
+  var horizon = H * 0.78;
+  for (var i = -8; i <= 8; i++){
+    bgCtx.beginPath(); bgCtx.moveTo(W/2 + i*W*0.045, horizon);
+    bgCtx.lineTo(W/2 + i*W*0.16, H); bgCtx.stroke();
+  }
+  for (var j = 0; j < 5; j++){
+    var y = horizon + (H-horizon) * Math.pow(j/4, 1.7);
+    bgCtx.beginPath(); bgCtx.moveTo(0,y); bgCtx.lineTo(W,y); bgCtx.stroke();
+  }
+}
+
+/* ================= Agarrar / soltar / invocar ================= */
+function nearestCard(x, y){
+  var best = null, bestD = 1e9;
+  hand.forEach(function(c){
+    if (c.summoning) return;
+    var d = dist(x, y, c.x, c.y);
+    if (d < bestD){ bestD = d; best = c; }
+  });
+  var radius = Math.max(92, cardSize() * 0.92);
+  return (best && bestD <= radius) ? best : null;
+}
+function grabCard(card, x, y, source){
+  if (grabbed || !card) return;
+  grabbed = { card:card, source:source, offX:card.x - x, offY:card.y - y,
+              startX:card.x, startY:card.y };
+  card.el.classList.add("grabbed");
+  card.el.style.zIndex = 35;
+  sfxGrab();
+}
+function dropCard(x, y){
+  if (!grabbed) return;
+  var card = grabbed.card;
+  var effX = x + grabbed.offX, effY = y + grabbed.offY;   // donde soltó, aunque la carta venga con retraso
+  var moved = dist(effX, effY, grabbed.startX, grabbed.startY);
+  grabbed = null;
+  card.el.classList.remove("grabbed");
+  var z = zoneGeom();
+  if (dist(effX, effY, z.x, z.y) <= z.r * 1.02 || dist(card.x, card.y, z.x, z.y) <= z.r * 1.02){
+    summon(card);
+  } else {
+    layoutFan(); sfxReturn();
+    if (moved > 110 && combo > 0){
+      combo = 0; updateHUD();
+      toast("La carta volvió a tu mano. Combo reiniciado.", 2000);
+    }
+  }
+}
+function summon(card){
+  card.summoning = true;
+  hand = hand.filter(function(c){ return c !== card; });
+  var z = zoneGeom(), d = card.data, n = NUCLEOS[d.nucleo];
+  card.tx = z.x; card.ty = z.y; card.trot = 0; card.tscale = 1.35;
+  summons++; combo++; lastSummonAt = performance.now();
+  var pts = Math.round(d.atk / 100) + (combo - 1) * 2;
+  score += pts; updateHUD();
+  sfxSummon(d.superior);
+  setTimeout(function(){
+    card.el.remove();
+    burst(z.x, z.y, n.color, d.superior ? 190 : 95, d.superior ? 1.5 : 1);
+    showMonster(d);
+    var fp = document.createElement("div");
+    fp.className = "float-pts"; fp.textContent = "+" + pts;
+    fp.style.left = z.x + "px"; fp.style.top = (z.y - z.r * 0.75) + "px";
+    fp.style.fontSize = d.superior ? "2rem" : "1.5rem";
+    stage.appendChild(fp);
+    setTimeout(function(){ fp.remove(); }, 1600);
+    if (d.superior){
+      stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake");
+      toast("¡IA SUPERIOR INVOCADA!", 2400);
+    }
+  }, 330);
+  setTimeout(drawReplacement, 750);
+  layoutFan();
+}
+var monsterTimer = null;
+function showMonster(d){
+  var n = NUCLEOS[d.nucleo];
+  monsterWrap.style.setProperty("--c", n.color);
+  monsterWrap.style.setProperty("--cg", n.glow);
+  var bigW = clamp(Math.min(W * 0.46, H * 0.34), 140, 238);
+  var holder = $("monsterCard");
+  holder.innerHTML = "";
+  var el = document.createElement("div");
+  styleCardEl(el, d, bigW);
+  el.style.position = "relative";
+  holder.appendChild(el);
+  monsterWrap.querySelector(".b-name").textContent = d.name;
+  monsterWrap.querySelector(".b-sub").innerHTML =
+    (d.superior ? "IA SUPERIOR · " : "") + d.nucleo.toUpperCase() +
+    " · ATK <b>" + d.atk + "</b> · DEF <b>" + d.def + "</b>";
+  monsterWrap.classList.remove("show","settled","superior");
+  void monsterWrap.offsetWidth;
+  monsterWrap.classList.add("show");
+  if (d.superior) monsterWrap.classList.add("superior");
+  zoneEl.classList.add("occupied");
+  clearTimeout(monsterTimer);
+  monsterTimer = setTimeout(function(){ monsterWrap.classList.add("settled"); }, d.superior ? 2100 : 1650);
+}
+
+/* ================= Entrada táctil / ratón ================= */
+var pointerId = null;
+stage.addEventListener("pointerdown", function(e){
+  if (!started || pointerId !== null) return;
+  if (e.target.closest("button")) return;
+  var card = nearestCard(e.clientX, e.clientY);
+  if (card){ pointerId = e.pointerId; grabCard(card, e.clientX, e.clientY, "pointer"); }
+});
+stage.addEventListener("pointermove", function(e){
+  if (grabbed && grabbed.source === "pointer" && e.pointerId === pointerId){
+    grabbed.card.tx = e.clientX + grabbed.offX;
+    grabbed.card.ty = e.clientY + grabbed.offY;
+    grabbed.card.trot = clamp((e.clientX - grabbed.card.x) * 0.06, -14, 14);
+    grabbed.card.tscale = 1.14;
+  }
+});
+function pointerEnd(e){
+  if (grabbed && grabbed.source === "pointer" && e.pointerId === pointerId){
+    pointerId = null; dropCard(e.clientX, e.clientY);
+  }
+}
+stage.addEventListener("pointerup", pointerEnd);
+stage.addEventListener("pointercancel", pointerEnd);
+
+/* ================= Cámara + MediaPipe Hands ================= */
+var MP_VERSION = "0.4.1675469240";
+function loadHandsScript(){
+  return new Promise(function(resolve, reject){
+    if (window.Hands) { resolve(); return; }
+    var s = document.createElement("script");
+    var done = false;
+    var timer = setTimeout(function(){ if (!done){ done = true; reject(new Error("timeout")); } }, 12000);
+    s.src = "https://cdn.jsdelivr.net/npm/@mediapipe/hands@" + MP_VERSION + "/hands.js";
+    s.onload = function(){ if (!done){ done = true; clearTimeout(timer);
+      window.Hands ? resolve() : reject(new Error("sin Hands")); } };
+    s.onerror = function(){ if (!done){ done = true; clearTimeout(timer); reject(new Error("cdn")); } };
+    document.head.appendChild(s);
+  });
+}
+function initHands(){
+  if (handsModel || handsLoading) return;
+  handsLoading = true;
+  setStatus("Cargando rastreo de mano…", "warn");
+  loadHandsScript().then(function(){
+    handsModel = new window.Hands({
+      locateFile: function(f){ return "https://cdn.jsdelivr.net/npm/@mediapipe/hands@" + MP_VERSION + "/" + f; }
+    });
+    handsModel.setOptions({ maxNumHands:1, modelComplexity:0,
+      minDetectionConfidence:0.6, minTrackingConfidence:0.5 });
+    handsModel.onResults(onHandResults);
+    var ready = function(){
+      handsReady = true; handsLoading = false; inferFails = 0;
+      setStatus("Buscando tu mano…", "warn"); updateHint();
+    };
+    if (handsModel.initialize) handsModel.initialize().then(ready).catch(ready);
+    else ready();
+  }).catch(function(){
+    handsLoading = false; handsReady = false;
+    setStatus("Sin rastreo: juega con el dedo", "warn"); updateHint();
+    toast("No se pudo cargar el rastreo de mano. Puedes jugar tocando las cartas.", 3400);
+  });
+}
+function onHandResults(results){
+  if (results && results.multiHandLandmarks && results.multiHandLandmarks.length){
+    landmarks = results.multiHandLandmarks[0];
+    lastHandAt = performance.now();
+  } else {
+    landmarks = null;
+  }
+}
+function inferLoop(now){
+  if (!camOn || !handsReady || !handsModel || inferBusy || document.hidden) return;
+  if (now - lastInferAt < 33) return;             // ~30 inferencias/s como máximo
+  if (video.readyState < 2 || !video.videoWidth) return;
+  lastInferAt = now; inferBusy = true;
+  var vw = video.videoWidth, vh = video.videoHeight;
+  var iw = 480, ih = Math.round(480 * vh / vw);   // fotograma reducido para inferir
+  if (inferCanvas.width !== iw || inferCanvas.height !== ih){
+    inferCanvas.width = iw; inferCanvas.height = ih;
+  }
+  inferCanvas.getContext("2d").drawImage(video, 0, 0, iw, ih);
+  handsModel.send({ image: inferCanvas }).then(function(){
+    inferBusy = false; inferFails = 0;
+  }).catch(function(){
+    inferBusy = false;
+    if (++inferFails >= 6){
+      handsReady = false;
+      setStatus("Rastreo detenido: juega con el dedo", "warn"); updateHint();
+    }
+  });
+}
+function startCamera(){
+  if (camOn) return Promise.resolve(true);
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    setStatus("Cámara no disponible: juega con el dedo", "warn");
+    toast("Este navegador no da acceso a la cámara. Juega tocando las cartas.", 3400);
+    return Promise.resolve(false);
+  }
+  setStatus("Pidiendo permiso de cámara…", "warn");
+  return navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal:"environment" }, width:{ ideal:1280 }, height:{ ideal:720 } },
+    audio: false
+  }).then(function(stream){
+    camStream = stream; video.srcObject = stream; camOn = true;
+    video.classList.add("on"); $("camBtn").classList.remove("off");
+    setStatus("Buscando tu mano…", "warn");
+    initHands(); updateHint();
+    return true;
+  }).catch(function(){
+    camOn = false;
+    setStatus("Sin cámara: juega con el dedo", "warn"); updateHint();
+    toast("Cámara no disponible o permiso denegado. Puedes jugar tocando las cartas.", 3400);
+    return false;
+  });
+}
+function stopCamera(){
+  if (camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; }
+  video.srcObject = null; camOn = false; landmarks = null; pinching = false;
+  video.classList.remove("on"); $("camBtn").classList.add("off");
+  setStatus("Cámara apagada", ""); updateHint();
+  if (grabbed && grabbed.source === "hand") dropCard(grabbed.card.x - grabbed.offX, grabbed.card.y - grabbed.offY);
+}
+
+/* Landmark normalizado -> pantalla, con recorte "cover" y espejo horizontal */
+function lmToScreen(lm){
+  var vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+  var scale = Math.max(W / vw, H / vh);
+  var dw = vw * scale, dh = vh * scale;
+  return { x: (W - dw)/2 + (1 - lm.x) * dw, y: (H - dh)/2 + lm.y * dh };
+}
+var FINGERTIPS = [4, 8, 12, 16, 20];
+var CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function processHand(now){
+  var handFresh = landmarks && (now - lastHandAt < 350);
+  if (camOn && handsReady){
+    if (handFresh) setStatus(pinching ? "¡Pellizco! Lleva la carta al centro" : "Mano detectada: pellizca para agarrar", "ok");
+    else setStatus("Buscando tu mano…", "warn");
+  }
+  if (!handFresh){
+    cursor.visible = false;
+    if (grabbed && grabbed.source === "hand" && now - lastHandAt > 800){
+      pinching = false; dropCard(grabbed.card.x - grabbed.offX, grabbed.card.y - grabbed.offY);
+    }
+    return;
+  }
+  var thumb = lmToScreen(landmarks[4]), index = lmToScreen(landmarks[8]);
+  var wrist = lmToScreen(landmarks[0]), midMcp = lmToScreen(landmarks[9]);
+  var handSize = Math.max(dist(wrist.x, wrist.y, midMcp.x, midMcp.y), 1);
+  var ratio = dist(thumb.x, thumb.y, index.x, index.y) / handSize;
+  cursor.tx = (thumb.x + index.x) / 2;
+  cursor.ty = (thumb.y + index.y) / 2;
+  if (!cursor.visible){ cursor.x = cursor.tx; cursor.y = cursor.ty; }
+  cursor.visible = true;
+
+  var wasPinching = pinching;
+  if (!pinching && ratio < PINCH_ON) pinching = true;
+  else if (pinching && ratio > PINCH_OFF) pinching = false;
+
+  if (started && pinching && !wasPinching && !grabbed){
+    var card = nearestCard(cursor.x, cursor.y);
+    if (card) grabCard(card, cursor.x, cursor.y, "hand");
+  }
+  if (grabbed && grabbed.source === "hand"){
+    grabbed.card.tx = cursor.x + grabbed.offX;
+    grabbed.card.ty = cursor.y + grabbed.offY;
+    grabbed.card.trot = clamp((cursor.x - grabbed.card.x) * 0.06, -14, 14);
+    grabbed.card.tscale = 1.14;
+    if (!pinching) dropCard(cursor.x, cursor.y);
+  }
+}
+function drawHandOverlay(){
+  if (!cursor.visible || !landmarks) return;
+  var pts = landmarks.map(lmToScreen);
+  fxCtx.strokeStyle = "rgba(120,220,255,.35)"; fxCtx.lineWidth = 2; fxCtx.lineCap = "round";
+  CONNECTIONS.forEach(function(pair){
+    fxCtx.beginPath(); fxCtx.moveTo(pts[pair[0]].x, pts[pair[0]].y);
+    fxCtx.lineTo(pts[pair[1]].x, pts[pair[1]].y); fxCtx.stroke();
+  });
+  FINGERTIPS.forEach(function(i){
+    fxCtx.fillStyle = (i === 4 || i === 8) ? "#2fe07a" : "rgba(190,235,255,.9)";
+    fxCtx.shadowColor = "#2fe07a"; fxCtx.shadowBlur = (i === 4 || i === 8) ? 12 : 4;
+    fxCtx.beginPath(); fxCtx.arc(pts[i].x, pts[i].y, (i === 4 || i === 8) ? 6 : 4, 0, Math.PI*2); fxCtx.fill();
+  });
+  fxCtx.shadowBlur = 0;
+  var r = pinching ? 15 : 24;
+  fxCtx.strokeStyle = pinching ? "#2fe07a" : "rgba(160,230,255,.95)";
+  fxCtx.lineWidth = 3; fxCtx.shadowColor = pinching ? "#2fe07a" : "#38b6ff"; fxCtx.shadowBlur = 16;
+  fxCtx.beginPath(); fxCtx.arc(cursor.x, cursor.y, r, 0, Math.PI*2); fxCtx.stroke();
+  if (pinching){
+    fxCtx.fillStyle = "rgba(47,224,122,.30)";
+    fxCtx.beginPath(); fxCtx.arc(cursor.x, cursor.y, r, 0, Math.PI*2); fxCtx.fill();
+  }
+  fxCtx.shadowBlur = 0;
+}
+
+/* ================= Bucle principal ================= */
+function resize(){
+  W = window.innerWidth; H = window.innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  [bgCanvas, fx].forEach(function(cv){
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  });
+  bgCtx.setTransform(DPR,0,0,DPR,0,0);
+  fxCtx.setTransform(DPR,0,0,DPR,0,0);
+  var z = zoneGeom();
+  zoneEl.style.left = z.x + "px"; zoneEl.style.top = z.y + "px";
+  zoneEl.style.width = z.r*2 + "px"; zoneEl.style.height = z.r*2 + "px";
+  monsterWrap.style.top = z.y + "px";
+  hand.forEach(function(c){ styleCardEl(c.el, c.data, cardSize()); });
+  layoutFan();
+}
+window.addEventListener("resize", resize);
+
+function frame(now){
+  requestAnimationFrame(frame);
+  inferLoop(now);
+  processHand(now);
+  if (cursor.visible){
+    cursor.x = lerp(cursor.x, cursor.tx, 0.38);
+    cursor.y = lerp(cursor.y, cursor.ty, 0.38);
+  }
+  drawBg(now);
+  fxCtx.clearRect(0,0,W,H);
+
+  var z = zoneGeom(), overZone = false;
+  var hoverCard = (!grabbed && cursor.visible && started) ? nearestCard(cursor.x, cursor.y) : null;
+  hand.forEach(function(c){
+    var bob = reducedMotion ? 0 : Math.sin(now * 0.0016 + c.phase) * 6;
+    var isGrabbed = grabbed && grabbed.card === c;
+    var targetY = c.ty + (isGrabbed || c.summoning ? 0 : bob);
+    var k = isGrabbed ? 0.34 : 0.11;
+    c.x = lerp(c.x, c.tx, k); c.y = lerp(c.y, targetY, k);
+    c.rot = lerp(c.rot, c.trot + (isGrabbed || reducedMotion ? 0 : Math.sin(now*0.0012 + c.phase) * 1.6), 0.12);
+    var wantScale = c.tscale * (c === hoverCard ? 1.1 : 1);
+    c.scale = lerp(c.scale, wantScale, 0.16);
+    c.el.classList.toggle("hover", c === hoverCard);
+    var cw = cardSize(), ch = cw * 1.42;
+    c.el.style.transform = "translate(" + (c.x - cw/2) + "px," + (c.y - ch/2) + "px)"
+      + " rotate(" + c.rot + "deg) scale(" + c.scale + ")";
+    if (isGrabbed && dist(c.x, c.y, z.x, z.y) <= z.r * 1.02) overZone = true;
+  });
+  zoneEl.classList.toggle("hot", overZone);
+
+  /* Combo: se enfría si tardas demasiado entre invocaciones */
+  if (combo > 0 && started){
+    var left = 1 - (now - lastSummonAt) / 12000;
+    if (left <= 0){
+      combo = 0; updateHUD(); toast("El combo se enfrió. ¡A invocar otra vez!", 2000);
+    } else {
+      $("comboBar").classList.add("on");
+      $("comboBarFill").style.width = (left * 100) + "%";
+    }
+  } else {
+    $("comboBar").classList.remove("on");
+  }
+
+  drawParticles();
+  drawHandOverlay();
+}
+
+/* ================= Arranque ================= */
+function begin(withCamera){
+  initAudio();
+  started = true;
+  $("start").classList.add("gone");
+  if (withCamera) startCamera();
+  else { setStatus("Modo táctil: arrastra las cartas", ""); updateHint(); }
+  toast(withCamera ? "Muestra tu mano a la cámara y pellizca una carta" : "Arrastra una carta al centro para invocarla", 3000);
+}
+$("startCamBtn").addEventListener("click", function(){ begin(true); });
+$("startTouchBtn").addEventListener("click", function(){ begin(false); });
+$("camBtn").addEventListener("click", function(){
+  initAudio();
+  if (!started) started = true;
+  if (camOn) stopCamera(); else startCamera();
+});
+$("soundBtn").addEventListener("click", function(){
+  soundOn = !soundOn;
+  $("soundBtn").classList.toggle("off", !soundOn);
+  if (soundOn){ initAudio(); sfxGrab(); }
+});
+
+makeStars();
+dealInitial();
+resize();
+updateHUD();
+updateHint();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
