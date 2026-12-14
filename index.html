@@ -24,7 +24,8 @@
   }
   button{font-family:inherit; min-height:2.25rem; cursor:pointer}
   #stage{position:fixed; inset:0; touch-action:none; overflow:hidden}
-  #bgCanvas,#cam,#fx{position:absolute; inset:0; width:100%; height:100%}
+  #bgCanvas,#cam,#boardCanvas,#fx{position:absolute; inset:0; width:100%; height:100%}
+  #boardCanvas{pointer-events:none; z-index:12}
   /* Cámara trasera SIN espejo: se muestra tal cual la ve el teléfono */
   #cam{object-fit:cover; opacity:0; transition:opacity .6s ease; background:#04070f}
   #cam.on{opacity:1}
@@ -136,10 +137,38 @@
     color:var(--dim); background:var(--panel); border:1px solid var(--line); border-radius:99px; padding:5px 12px}
   #superiorMeter .pip{width:8px;height:8px;border-radius:50%;border:1px solid #ffd76a}
   #superiorMeter .pip.full{background:#ffd76a; box-shadow:0 0 8px #ffb02e}
-  .fs-btn{margin-left:auto; pointer-events:auto; background:var(--panel); border:1px solid var(--line);
+  .fs-btn{pointer-events:auto; background:var(--panel); border:1px solid var(--line);
     border-radius:99px; padding:5px 14px; font-weight:700; font-size:.9rem; color:var(--ink);
     backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); white-space:nowrap}
   .fs-btn:active{transform:scale(.97)}
+  #modeBtn{margin-left:auto}
+  .fs-btn.active{border-color:#2fe07a; color:#b9ffd8; box-shadow:0 0 16px rgba(47,224,122,.4)}
+
+  /* ---------- Guía del tablero ---------- */
+  #boardGuide{position:absolute; inset:0; z-index:30; pointer-events:none; opacity:0; transition:opacity .35s ease}
+  #boardGuide.on{opacity:1}
+  #boardGuide .guide-pill{position:absolute; left:50%; top:21%; transform:translate(-50%,-50%);
+    width:max-content; max-width:92vw; text-align:center; padding:12px 22px; border-radius:18px;
+    background:rgba(8,16,36,.82); border:1px solid var(--line);
+    box-shadow:0 14px 40px rgba(0,0,0,.5), 0 0 30px rgba(56,182,255,.25);
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px)}
+  #boardGuide .guide-title{font-family:"Orbitron",sans-serif; font-weight:800; font-size:1.08rem; letter-spacing:.05em}
+  #boardGuide .guide-sub{color:var(--dim); font-weight:600; font-size:.95rem; margin-top:3px; line-height:1.35}
+  .corner-hint{position:absolute; width:52px; height:52px; border:3px dashed rgba(160,230,255,.85);
+    border-radius:8px; box-shadow:0 0 18px rgba(56,182,255,.35), inset 0 0 18px rgba(56,182,255,.18);
+    animation:zonePulse 2.2s ease-in-out infinite}
+  .corner-hint::after{content:""; position:absolute; inset:9px;
+    background:
+      conic-gradient(#fff 25%, #0a1020 0 50%, #fff 0 75%, #0a1020 0) 0 0/14px 14px;
+    border:2px solid #0a1020; opacity:.9}
+  .corner-hint.tl{left:7%; top:17%} .corner-hint.tr{right:7%; top:17%}
+  .corner-hint.bl{left:7%; bottom:19%} .corner-hint.br{right:7%; bottom:19%}
+  @media (orientation:landscape) and (max-height:700px){
+    #boardGuide .guide-pill{top:30%}
+    .corner-hint{width:42px;height:42px}
+    .corner-hint.tl{left:9%;top:24%} .corner-hint.tr{right:9%;top:24%}
+    .corner-hint.bl{left:9%;bottom:24%} .corner-hint.br{right:9%;bottom:24%}
+  }
   #hint{position:absolute; z-index:50; left:50%; transform:translateX(-50%);
     bottom:calc(var(--safe-b) + 10px); width:max-content; max-width:94vw; text-align:center;
     font-weight:700; font-size:1rem; letter-spacing:.03em; padding:6px 18px; border-radius:99px;
@@ -245,6 +274,15 @@
   <canvas id="bgCanvas"></canvas>
   <video id="cam" playsinline muted autoplay></video>
   <div class="vignette"></div>
+  <canvas id="boardCanvas"></canvas>
+  <div id="boardGuide" aria-hidden="true">
+    <div class="corner-hint tl"></div><div class="corner-hint tr"></div>
+    <div class="corner-hint bl"></div><div class="corner-hint br"></div>
+    <div class="guide-pill">
+      <div class="guide-title" id="guideTitle">Apunta la cámara al tablero</div>
+      <div class="guide-sub" id="guideSub">Que se vean las 4 marcas de las esquinas, sin taparlas con la mano.</div>
+    </div>
+  </div>
 
   <div id="zone" aria-hidden="true">
     <div class="ring"></div><div class="ring2"></div>
@@ -277,6 +315,8 @@
   <div id="statusRow">
     <span id="handStatus"><span class="sdot"></span><span id="handStatusText">Cámara apagada</span></span>
     <span id="superiorMeter" title="Invocaciones para la próxima IA Superior"></span>
+    <button class="fs-btn" id="modeBtn" type="button">Modo tablero</button>
+    <button class="fs-btn" id="boardDlBtn" type="button">Descargar tablero</button>
     <button class="fs-btn" id="fsBtn" type="button">Pantalla completa</button>
   </div>
 
@@ -301,8 +341,10 @@
       <button class="btn-main" id="startCamBtn">Toca para activar la cámara</button>
       <button class="btn-ghost" id="startTouchBtn">Jugar sin cámara (con el dedo)</button>
       <button class="btn-ghost" id="startFsBtn" type="button">Pantalla completa (horizontal)</button>
+      <button class="btn-ghost" id="startBoardBtn" type="button">Descargar tablero para imprimir</button>
       <div class="start-note">La cámara trasera detecta tu mano en el propio teléfono.
-        Cada 5 invocaciones entra una <b>IA Superior</b> a tu mano.</div>
+        Cada 5 invocaciones entra una <b>IA Superior</b> a tu mano.
+        Con el <b>modo tablero</b>, los monstruos se posan sobre la hoja impresa en tu mesa.</div>
     </div>
   </div>
 </div>
@@ -341,6 +383,7 @@ var POOL = [
 var stage = document.getElementById("stage");
 var bgCanvas = document.getElementById("bgCanvas"), bgCtx = bgCanvas.getContext("2d");
 var fx = document.getElementById("fx"), fxCtx = fx.getContext("2d");
+var boardCanvas = document.getElementById("boardCanvas"), boardCtx = boardCanvas.getContext("2d");
 var video = document.getElementById("cam");
 var zoneEl = document.getElementById("zone");
 var cardLayer = document.getElementById("cardLayer");
@@ -381,9 +424,15 @@ function setStatus(text, cls){
   $("handStatus").className = cls || "";
 }
 function updateHint(){
-  $("hint").textContent = (camOn && handsReady)
-    ? "Pellizca una carta y llévala al centro"
-    : "Arrastra una carta al centro para invocarla";
+  if (boardMode){
+    $("hint").textContent = boardPoseAlpha(performance.now()) > 0.35
+      ? "Pellizca una carta y suéltala en una zona del tablero"
+      : "Apunta la cámara al tablero impreso";
+  } else {
+    $("hint").textContent = (camOn && handsReady)
+      ? "Pellizca una carta y llévala al centro"
+      : "Arrastra una carta al centro para invocarla";
+  }
 }
 
 /* ================= Audio procedural ================= */
@@ -405,6 +454,11 @@ function tone(freq, dur, type, vol, delay, slideTo){
   o.start(t0); o.stop(t0 + dur + 0.05);
 }
 function sfxGrab(){ tone(520, .12, "sine", .07, 0, 780); }
+function sfxAttack(){
+  tone(880, .28, "sawtooth", .08, 0, 180);
+  tone(140, .32, "sine", .22, .05, 55);
+  tone(1568, .18, "triangle", .10, .02, 2093);
+}
 function sfxReturn(){ tone(340, .18, "sine", .06, 0, 220); }
 function sfxSummon(superior){
   tone(180, .7, "sawtooth", .05, 0, 720);
@@ -601,6 +655,19 @@ function dropCard(x, y){
   var moved = dist(effX, effY, grabbed.startX, grabbed.startY);
   grabbed = null;
   card.el.classList.remove("grabbed");
+  if (boardMode){
+    var zi = nearestBoardZone(effX, effY);
+    if (zi < 0) zi = nearestBoardZone(card.x, card.y);
+    if (zi >= 0){ summonBoard(card, zi); return; }
+    layoutFan(); sfxReturn();
+    if (moved > 110 && combo > 0){
+      combo = 0; updateHUD();
+      toast(boardPoseAlpha(performance.now()) > 0.35
+        ? "Suelta la carta sobre una zona del tablero. Combo reiniciado."
+        : "Primero apunta la cámara al tablero. Combo reiniciado.", 2200);
+    }
+    return;
+  }
   var z = zoneGeom();
   if (dist(effX, effY, z.x, z.y) <= z.r * 1.02 || dist(card.x, card.y, z.x, z.y) <= z.r * 1.02){
     summon(card);
@@ -612,25 +679,32 @@ function dropCard(x, y){
     }
   }
 }
+function registerSummon(d){
+  summons++; combo++; lastSummonAt = performance.now();
+  var pts = Math.round(d.atk / 100) + (combo - 1) * 2;
+  score += pts; updateHUD();
+  sfxSummon(d.superior);
+  return pts;
+}
+function floatPts(pts, x, y, superior){
+  var fp = document.createElement("div");
+  fp.className = "float-pts"; fp.textContent = "+" + pts;
+  fp.style.left = x + "px"; fp.style.top = y + "px";
+  fp.style.fontSize = superior ? "2rem" : "1.5rem";
+  stage.appendChild(fp);
+  setTimeout(function(){ fp.remove(); }, 1600);
+}
 function summon(card){
   card.summoning = true;
   hand = hand.filter(function(c){ return c !== card; });
   var z = zoneGeom(), d = card.data, n = NUCLEOS[d.nucleo];
   card.tx = z.x; card.ty = z.y; card.trot = 0; card.tscale = 1.35;
-  summons++; combo++; lastSummonAt = performance.now();
-  var pts = Math.round(d.atk / 100) + (combo - 1) * 2;
-  score += pts; updateHUD();
-  sfxSummon(d.superior);
+  var pts = registerSummon(d);
   setTimeout(function(){
     card.el.remove();
     burst(z.x, z.y, n.color, d.superior ? 190 : 95, d.superior ? 1.5 : 1);
     showMonster(d);
-    var fp = document.createElement("div");
-    fp.className = "float-pts"; fp.textContent = "+" + pts;
-    fp.style.left = z.x + "px"; fp.style.top = (z.y - z.r * 0.75) + "px";
-    fp.style.fontSize = d.superior ? "2rem" : "1.5rem";
-    stage.appendChild(fp);
-    setTimeout(function(){ fp.remove(); }, 1600);
+    floatPts(pts, z.x, z.y - z.r * 0.75, d.superior);
     if (d.superior){
       stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake");
       toast("¡IA SUPERIOR INVOCADA!", 2400);
@@ -670,6 +744,10 @@ var pointerId = null;
 stage.addEventListener("pointerdown", function(e){
   if (!started || pointerId !== null) return;
   if (e.target.closest("button")) return;
+  if (boardMode){
+    var mi = boardMonsterHit(e.clientX, e.clientY);
+    if (mi >= 0){ attackBoardMonster(mi); return; }
+  }
   var card = nearestCard(e.clientX, e.clientY);
   if (card){ pointerId = e.pointerId; grabCard(card, e.clientX, e.clientY, "pointer"); }
 });
@@ -784,6 +862,10 @@ function stopCamera(){
   if (camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; }
   video.srcObject = null; camOn = false; landmarks = null; pinching = false;
   video.classList.remove("on"); $("camBtn").classList.add("off");
+  if (boardMode){
+    setBoardMode(false);
+    toast("Sin cámara no hay modo tablero: volviste al modo flotante.", 2800);
+  }
   setStatus("Cámara apagada", ""); updateHint();
   if (grabbed && grabbed.source === "hand") dropCard(grabbed.card.x - grabbed.offX, grabbed.card.y - grabbed.offY);
 }
@@ -829,8 +911,15 @@ function processHand(now){
   else if (pinching && ratio > PINCH_OFF) pinching = false;
 
   if (started && pinching && !wasPinching && !grabbed){
-    var card = nearestCard(cursor.x, cursor.y);
-    if (card) grabCard(card, cursor.x, cursor.y, "hand");
+    var attacked = false;
+    if (boardMode){
+      var mi = boardMonsterHit(cursor.x, cursor.y);
+      if (mi >= 0){ attackBoardMonster(mi); attacked = true; }
+    }
+    if (!attacked){
+      var card = nearestCard(cursor.x, cursor.y);
+      if (card) grabCard(card, cursor.x, cursor.y, "hand");
+    }
   }
   if (grabbed && grabbed.source === "hand"){
     grabbed.card.tx = cursor.x + grabbed.offX;
@@ -869,10 +958,11 @@ function drawHandOverlay(){
 function resize(){
   W = window.innerWidth; H = window.innerHeight;
   DPR = Math.min(window.devicePixelRatio || 1, 1.5);
-  [bgCanvas, fx].forEach(function(cv){
+  [bgCanvas, boardCanvas, fx].forEach(function(cv){
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   });
   bgCtx.setTransform(DPR,0,0,DPR,0,0);
+  boardCtx.setTransform(DPR,0,0,DPR,0,0);
   fxCtx.setTransform(DPR,0,0,DPR,0,0);
   var z = zoneGeom();
   zoneEl.style.left = z.x + "px"; zoneEl.style.top = z.y + "px";
@@ -891,6 +981,7 @@ window.addEventListener("orientationchange", function(){
 function frame(now){
   requestAnimationFrame(frame);
   inferLoop(now);
+  detectBoard(now);
   processHand(now);
   if (cursor.visible){
     cursor.x = lerp(cursor.x, cursor.tx, 0.38);
@@ -916,7 +1007,10 @@ function frame(now){
       + " rotate(" + c.rot + "deg) scale(" + c.scale + ")";
     if (isGrabbed && dist(c.x, c.y, z.x, z.y) <= z.r * 1.02) overZone = true;
   });
-  zoneEl.classList.toggle("hot", overZone);
+  zoneEl.classList.toggle("hot", overZone && !boardMode);
+  boardHoverZone = (boardMode && grabbed) ? nearestBoardZone(grabbed.card.x, grabbed.card.y) : -1;
+  drawBoard(now);
+  updateBoardGuide(now);
 
   /* Combo: se enfría si tardas demasiado entre invocaciones */
   if (combo > 0 && started){
@@ -934,6 +1028,582 @@ function frame(now){
   drawParticles();
   drawHandOverlay();
 }
+
+/* ================= Modo tablero =================
+   Hoja A4 horizontal (297×210 mm) con 4 marcadores ArUco en las esquinas
+   (diccionario ARUCO de js-aruco2, IDs 10/20/30/40). Los códigos de bits
+   van incrustados aquí para dibujar la hoja exactamente igual a lo que el
+   detector espera (bit 1 = celda blanca, bit 0 = negra, borde negro). */
+var BOARD_W = 297 / 210;              // ancho del tablero en unidades de su alto
+var BOARD_MARKERS = [                 // orden: sup-izq, sup-der, inf-der, inf-izq
+  { id:10, code:"1000010000100000100101001", cx:28/210,        cy:28/210 },
+  { id:20, code:"1000010000101111011110000", cx:(297-28)/210,  cy:28/210 },
+  { id:30, code:"1000010000101110111001001", cx:(297-28)/210,  cy:(210-28)/210 },
+  { id:40, code:"1000010000010010100110000", cx:28/210,        cy:(210-28)/210 }
+];
+var MARKER_SIZE = 36 / 210;           // lado del cuadrado negro, en unidades de tablero
+var BOARD_ZONES = [
+  { cx:88/210,    cy:124/210, w:52/210, h:74/210 },
+  { cx:148.5/210, cy:124/210, w:52/210, h:74/210 },
+  { cx:209/210,   cy:124/210, w:52/210, h:74/210 }
+];
+var boardMode = false;
+var boardMonsters = [null, null, null];   // {data, bornAt, attackAt, phase, sx, sy, size}
+var boardHoverZone = -1;
+var boardPose = null;                     // {corners:[{x,y}×4] pantalla, h:[9], hInv:[9], lastSeen}
+var arucoDetector = null, arucoLoading = false, arucoFailed = false;
+var lastDetectAt = 0, detectFails = 0;
+var detectCanvas = document.createElement("canvas");
+var lastGuideOn = null, lastHintBoard = null;
+
+/* ---------- Homografía (tablero -> pantalla) ---------- */
+function computeHomography(src, dst){
+  var A = [], b = [], i, r, c, piv, tmp, f;
+  for (i = 0; i < 4; i++){
+    var x = src[i].x, y = src[i].y, u = dst[i].x, v = dst[i].y;
+    A.push([x, y, 1, 0, 0, 0, -u*x, -u*y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v*x, -v*y]); b.push(v);
+  }
+  for (c = 0; c < 8; c++){
+    piv = c;
+    for (r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    if (Math.abs(A[piv][c]) < 1e-12) return null;
+    if (piv !== c){ tmp = A[c]; A[c] = A[piv]; A[piv] = tmp; tmp = b[c]; b[c] = b[piv]; b[piv] = tmp; }
+    for (r = 0; r < 8; r++){
+      if (r === c) continue;
+      f = A[r][c] / A[c][c];
+      for (var k = c; k < 8; k++) A[r][k] -= f * A[c][k];
+      b[r] -= f * b[c];
+    }
+  }
+  var h = [];
+  for (i = 0; i < 8; i++) h.push(b[i] / A[i][i]);
+  h.push(1);
+  return h;
+}
+function applyHomography(h, x, y){
+  var w = h[6]*x + h[7]*y + h[8];
+  return { x:(h[0]*x + h[1]*y + h[2]) / w, y:(h[3]*x + h[4]*y + h[5]) / w };
+}
+function invertHomography(h){
+  var a=h[0],b=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],i2=h[7],j=h[8];
+  var A = e*j - f*i2, B = -(d*j - f*g), C = d*i2 - e*g;
+  var det = a*A + b*B + c*C;
+  if (Math.abs(det) < 1e-12) return null;
+  return [ A/det, -(b*j - c*i2)/det, (b*f - c*e)/det,
+           B/det, (a*j - c*g)/det, -(a*f - c*d)/det,
+           C/det, -(a*i2 - b*g)/det, (a*e - b*d)/det ];
+}
+function boardPoint(x, y){ return applyHomography(boardPose.h, x, y); }
+
+/* ---------- Detector ArUco (js-aruco2 por CDN, bajo demanda) ---------- */
+var ARUCO_BASE = "https://cdn.jsdelivr.net/npm/js-aruco2@2.0.0/src/";
+function loadScriptOnce(src){
+  return new Promise(function(resolve, reject){
+    var s = document.createElement("script"), done = false;
+    var timer = setTimeout(function(){ if (!done){ done = true; reject(new Error("timeout")); } }, 12000);
+    s.src = src;
+    s.onload = function(){ if (!done){ done = true; clearTimeout(timer); resolve(); } };
+    s.onerror = function(){ if (!done){ done = true; clearTimeout(timer); reject(new Error("cdn")); } };
+    document.head.appendChild(s);
+  });
+}
+function loadAruco(){
+  if (arucoDetector) return Promise.resolve(true);
+  if (arucoLoading) return arucoLoading;
+  arucoLoading = loadScriptOnce(ARUCO_BASE + "cv.js")
+    .then(function(){ return loadScriptOnce(ARUCO_BASE + "aruco.js"); })
+    .then(function(){
+      if (!window.AR || !window.AR.Detector) throw new Error("sin AR");
+      arucoDetector = new window.AR.Detector({ dictionaryName:"ARUCO" });
+      arucoFailed = false;
+      return true;
+    })
+    .catch(function(){ arucoFailed = true; arucoLoading = null; return false; });
+  return arucoLoading;
+}
+function quadIsSane(pts){
+  /* convexo, con área razonable y sin esquinas pegadas */
+  var area = 0, sign = 0, i;
+  for (i = 0; i < 4; i++){
+    var p = pts[i], q = pts[(i+1)%4], r = pts[(i+2)%4];
+    area += p.x * q.y - q.x * p.y;
+    var cross = (q.x-p.x)*(r.y-q.y) - (q.y-p.y)*(r.x-q.x);
+    if (Math.abs(cross) < 1) return false;
+    if (sign === 0) sign = cross > 0 ? 1 : -1;
+    else if ((cross > 0 ? 1 : -1) !== sign) return false;
+    if (dist(p.x, p.y, q.x, q.y) < Math.min(W, H) * 0.12) return false;
+  }
+  return Math.abs(area) / 2 > W * H * 0.04;
+}
+function detectBoard(now){
+  if (!boardMode || !camOn || !arucoDetector || document.hidden) return;
+  if (now - lastDetectAt < 80) return;            // ~12 detecciones/s, aparte del render
+  if (video.readyState < 2 || !video.videoWidth) return;
+  lastDetectAt = now;
+  var vw = video.videoWidth, vh = video.videoHeight;
+  var dw = 480, dh = Math.max(2, Math.round(480 * vh / vw));
+  if (detectCanvas.width !== dw || detectCanvas.height !== dh){
+    detectCanvas.width = dw; detectCanvas.height = dh;
+  }
+  var ctx = detectCanvas.getContext("2d", { willReadFrequently:true });
+  ctx.drawImage(video, 0, 0, dw, dh);
+  var markers;
+  try {
+    markers = arucoDetector.detect(ctx.getImageData(0, 0, dw, dh));
+    detectFails = 0;
+  } catch(e){
+    if (++detectFails >= 8){
+      toast("El detector de tablero falló. Volviste al modo flotante.", 3000);
+      setBoardMode(false);
+    }
+    return;
+  }
+  var found = {};
+  (markers || []).forEach(function(m){
+    if (!m.corners || m.corners.length !== 4) return;
+    var cx = 0, cy = 0;
+    m.corners.forEach(function(c){ cx += c.x; cy += c.y; });
+    /* centro del marcador: del fotograma reducido a pantalla con recorte
+       cover y SIN espejo, igual que los landmarks de la mano */
+    found[m.id] = lmToScreen({ x:(cx/4)/dw, y:(cy/4)/dh });
+  });
+  var pts = BOARD_MARKERS.map(function(mk){ return found[mk.id] || null; });
+  if (pts.indexOf(null) !== -1 || !quadIsSane(pts)) return;
+  var fresh = !boardPose || (now - boardPose.lastSeen > 1100);
+  var corners = pts.map(function(p, i){
+    if (fresh) return { x:p.x, y:p.y };
+    var old = boardPose.corners[i];
+    var jump = dist(old.x, old.y, p.x, p.y);
+    var k = jump > Math.min(W, H) * 0.35 ? 0.85 : 0.38;   // suavizado, sin quedarse atrás
+    return { x:lerp(old.x, p.x, k), y:lerp(old.y, p.y, k) };
+  });
+  var src = BOARD_MARKERS.map(function(mk){ return { x:mk.cx, y:mk.cy }; });
+  var h = computeHomography(src, corners);
+  if (!h) return;
+  boardPose = { corners:corners, h:h, hInv:invertHomography(h), lastSeen:now };
+}
+function boardPoseAlpha(now){
+  if (!boardPose) return 0;
+  var age = now - boardPose.lastSeen;
+  if (age < 300) return 1;
+  if (age > 1200) return 0;
+  return 1 - (age - 300) / 900;               // se desvanece si se pierde el tablero
+}
+function nearestBoardZone(x, y){
+  if (!boardPose || !boardPose.hInv) return -1;
+  if (boardPoseAlpha(performance.now()) < 0.3) return -1;
+  var bp = applyHomography(boardPose.hInv, x, y);
+  var best = -1, bestD = 1e9;
+  BOARD_ZONES.forEach(function(z, i){
+    var dx = (bp.x - z.cx) / (z.w * 0.85), dy = (bp.y - z.cy) / (z.h * 0.85);
+    var d = dx*dx + dy*dy;
+    if (d < bestD){ bestD = d; best = i; }
+  });
+  return bestD <= 1.6 ? best : -1;
+}
+
+/* ---------- Entrar / salir del modo tablero ---------- */
+function setBoardMode(on){
+  if (on && !camOn){
+    toast("El modo tablero necesita la cámara. Actívala primero y luego toca «Modo tablero».", 3400);
+    return;
+  }
+  boardMode = !!on;
+  $("modeBtn").textContent = boardMode ? "Modo flotante" : "Modo tablero";
+  $("modeBtn").classList.toggle("active", boardMode);
+  zoneEl.style.display = boardMode ? "none" : "";
+  monsterWrap.style.display = boardMode ? "none" : "";
+  lastGuideOn = null; lastHintBoard = null;
+  if (boardMode){
+    $("guideTitle").textContent = arucoDetector ? "Apunta la cámara al tablero" : "Cargando el detector de tablero…";
+    $("guideSub").textContent = "Que se vean las 4 marcas de las esquinas, sin taparlas con la mano.";
+    toast("Modo tablero: apunta la cámara a la hoja impresa", 2800);
+    loadAruco().then(function(ok){
+      if (!boardMode) return;
+      if (ok){
+        $("guideTitle").textContent = "Apunta la cámara al tablero";
+      } else {
+        toast("No se pudo cargar el detector de tablero. Sigues en modo flotante.", 3400);
+        setBoardMode(false);
+      }
+    });
+  } else {
+    toast("Modo flotante: invoca en la zona del centro", 2200);
+  }
+  updateHint();
+}
+function updateBoardGuide(now){
+  var alpha = boardMode ? boardPoseAlpha(now) : 0;
+  var show = boardMode && started && alpha < 0.35;
+  if (show !== lastGuideOn){
+    lastGuideOn = show;
+    $("boardGuide").classList.toggle("on", show);
+  }
+  var hintBoard = boardMode ? (alpha > 0.35) : null;
+  if (hintBoard !== lastHintBoard){
+    lastHintBoard = hintBoard;
+    updateHint();
+  }
+}
+
+/* ---------- Invocar y atacar sobre el tablero ---------- */
+function summonBoard(card, zoneIdx){
+  card.summoning = true;
+  hand = hand.filter(function(c){ return c !== card; });
+  var d = card.data, n = NUCLEOS[d.nucleo], z = BOARD_ZONES[zoneIdx];
+  var anchor = boardPoint(z.cx, z.cy);
+  card.tx = anchor.x; card.ty = anchor.y; card.trot = 0; card.tscale = 0.72;
+  var replaced = !!boardMonsters[zoneIdx];
+  var pts = registerSummon(d);
+  setTimeout(function(){
+    card.el.remove();
+    boardMonsters[zoneIdx] = { data:d, bornAt:performance.now(), attackAt:0,
+      phase:Math.random()*Math.PI*2, sx:anchor.x, sy:anchor.y, size:120 };
+    burst(anchor.x, anchor.y, n.color, d.superior ? 200 : (replaced ? 130 : 100),
+          d.superior ? 1.5 : 1.1);
+    floatPts(pts, anchor.x, anchor.y - 90, d.superior);
+    if (d.superior){
+      stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake");
+      toast("¡IA SUPERIOR POSADA EN EL TABLERO!", 2400);
+    } else if (replaced){
+      toast(d.name + " reemplazó la zona " + (zoneIdx + 1), 2000);
+    }
+  }, 300);
+  setTimeout(drawReplacement, 750);
+  layoutFan();
+}
+function boardMonsterHit(x, y){
+  if (boardPoseAlpha(performance.now()) < 0.3) return -1;
+  for (var i = 0; i < 3; i++){
+    var m = boardMonsters[i];
+    if (!m || !m.size) continue;
+    if (dist(x, y, m.sx, m.sy - m.size * 0.45) <= Math.max(52, m.size * 0.55)) return i;
+  }
+  return -1;
+}
+function attackBoardMonster(i){
+  var m = boardMonsters[i], now = performance.now();
+  if (!m || now - m.attackAt < 650) return;
+  m.attackAt = now;
+  sfxAttack();
+  burst(m.sx, m.sy - m.size * 0.5, NUCLEOS[m.data.nucleo].color, 46, 1.25);
+}
+
+/* ---------- Dibujo del tablero y los monstruos ---------- */
+function polyPath(ctx, pts){
+  ctx.beginPath();
+  pts.forEach(function(p, i){ if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+  ctx.closePath();
+}
+function drawBoard(now){
+  boardCtx.clearRect(0, 0, W, H);
+  if (!boardMode || !boardPose) return;
+  var alpha = boardPoseAlpha(now);
+  if (alpha <= 0) return;
+  var ctx = boardCtx;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  /* contorno del tablero */
+  polyPath(ctx, [boardPoint(0,0), boardPoint(BOARD_W,0), boardPoint(BOARD_W,1), boardPoint(0,1)]);
+  ctx.fillStyle = "rgba(30,90,180,.10)"; ctx.fill();
+  ctx.strokeStyle = "rgba(140,215,255,.55)"; ctx.lineWidth = 2; ctx.stroke();
+  /* zonas en perspectiva */
+  BOARD_ZONES.forEach(function(z, i){
+    var hot = (i === boardHoverZone);
+    var pts = [boardPoint(z.cx-z.w/2, z.cy-z.h/2), boardPoint(z.cx+z.w/2, z.cy-z.h/2),
+               boardPoint(z.cx+z.w/2, z.cy+z.h/2), boardPoint(z.cx-z.w/2, z.cy+z.h/2)];
+    polyPath(ctx, pts);
+    ctx.fillStyle = hot ? "rgba(120,225,255,.38)" : "rgba(56,150,255,.14)";
+    ctx.fill();
+    ctx.strokeStyle = hot ? "#ffffff" : "rgba(150,220,255,.8)";
+    ctx.lineWidth = hot ? 4 : 2.5;
+    ctx.shadowColor = "#38b6ff"; ctx.shadowBlur = hot ? 26 : 10;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    /* anillo interior proyectado */
+    ctx.beginPath();
+    for (var a = 0; a <= 24; a++){
+      var t = a / 24 * Math.PI * 2;
+      var p = boardPoint(z.cx + Math.cos(t) * z.w * 0.34, z.cy + Math.sin(t) * z.h * 0.34);
+      if (a === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = hot ? "rgba(255,255,255,.95)" : "rgba(150,220,255,.45)";
+    ctx.lineWidth = 1.6; ctx.stroke();
+  });
+  BOARD_ZONES.forEach(function(z, i){
+    if (boardMonsters[i]) drawBoardMonster(boardMonsters[i], z, now);
+  });
+  ctx.restore();
+}
+function easeOutBack(t){
+  var c = 1.70158;
+  return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
+}
+function drawBoardMonster(m, z, now){
+  var ctx = boardCtx, d = m.data, n = NUCLEOS[d.nucleo];
+  var feet = boardPoint(z.cx, z.cy + z.h * 0.30);
+  var left = boardPoint(z.cx - z.w/2, z.cy), right = boardPoint(z.cx + z.w/2, z.cy);
+  var zoneW = Math.max(dist(left.x, left.y, right.x, right.y), 30);
+  var spawn = easeOutBack(clamp((now - m.bornAt) / 480, 0, 1));
+  var size = clamp(zoneW * 1.08, 56, 320) * (d.superior ? 1.14 : 1) * spawn;
+  var bob = reducedMotion ? 0 : Math.sin(now * 0.0022 + m.phase) * size * 0.035;
+  var lunge = 0, ap = (now - m.attackAt) / 560;
+  if (m.attackAt && ap >= 0 && ap < 1) lunge = Math.sin(ap * Math.PI);
+  size *= 1 + lunge * 0.20;
+  var fx2 = feet.x, fy = feet.y - bob - lunge * size * 0.20;
+  m.sx = fx2; m.sy = fy; m.size = size;
+  var u = size / 100;                       // unidad local: el monstruo mide ~100
+  ctx.save();
+  ctx.translate(fx2, fy);
+  /* sombra sobre la zona */
+  ctx.beginPath();
+  ctx.ellipse(0, bob + lunge * size * 0.20, zoneW * 0.42, zoneW * 0.13, 0, 0, Math.PI*2);
+  ctx.fillStyle = "rgba(0,0,10,.42)"; ctx.fill();
+  /* aura */
+  var aura = ctx.createRadialGradient(0, -52*u, 4*u, 0, -52*u, 72*u);
+  aura.addColorStop(0, n.soft); aura.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath(); ctx.arc(0, -52*u, 72*u, 0, Math.PI*2); ctx.fill();
+  if (d.superior){
+    ctx.strokeStyle = "rgba(255,215,106,.85)"; ctx.lineWidth = 2.4*u;
+    ctx.setLineDash([7*u, 6*u]);
+    ctx.beginPath(); ctx.arc(0, -52*u, 62*u, now*0.0006, now*0.0006 + Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.shadowColor = n.color; ctx.shadowBlur = 16*u;
+  var bodyFill = "rgba(9,15,34,.92)";
+  function shape(pts, fill){
+    ctx.beginPath();
+    pts.forEach(function(p, i){ if (i === 0) ctx.moveTo(p[0]*u, p[1]*u); else ctx.lineTo(p[0]*u, p[1]*u); });
+    ctx.closePath();
+    ctx.fillStyle = fill || bodyFill; ctx.fill();
+    ctx.strokeStyle = n.color; ctx.lineWidth = 3*u; ctx.stroke();
+  }
+  function eye(x, y, r, color){
+    ctx.beginPath(); ctx.arc(x*u, y*u, r*u, 0, Math.PI*2);
+    ctx.fillStyle = color || "#ffffff"; ctx.fill();
+    ctx.strokeStyle = n.color; ctx.lineWidth = 1.6*u; ctx.stroke();
+  }
+  if (d.nucleo === "Logic"){
+    /* robot angular con antena */
+    shape([[-16,-4],[-26,-34],[-12,-38],[-8,-8]]);            // pierna izq
+    shape([[16,-4],[26,-34],[12,-38],[8,-8]]);               // pierna der
+    shape([[-30,-78],[-48,-52],[-38,-44],[-24,-62]]);        // brazo izq
+    shape([[30,-78],[48,-52],[38,-44],[24,-62]]);            // brazo der
+    shape([[-30,-86],[30,-86],[24,-34],[-24,-34]]);          // torso
+    shape([[-21,-116],[21,-116],[21,-84],[-21,-84]]);        // cabeza
+    ctx.beginPath(); ctx.moveTo(0, -116*u); ctx.lineTo(0, -130*u);
+    ctx.strokeStyle = n.color; ctx.lineWidth = 3*u; ctx.stroke();
+    eye(0, -133, 4.5, n.color);
+    eye(-9, -101, 4); eye(9, -101, 4);
+    ctx.strokeStyle = n.color; ctx.lineWidth = 2.4*u;
+    ctx.strokeRect(-8*u, -72*u, 16*u, 16*u);
+    ctx.fillStyle = n.color; ctx.fillRect(-3*u, -67*u, 6*u, 6*u);
+  } else if (d.nucleo === "Network"){
+    /* colmena hexagonal con tres ojos */
+    shape([[-14,-2],[-24,-30],[-8,-34],[-4,-6]]);
+    shape([[14,-2],[24,-30],[8,-34],[4,-6]]);
+    ctx.beginPath();
+    for (var i = 0; i < 6; i++){
+      var a = Math.PI/3 * i - Math.PI/2;
+      var px = Math.cos(a) * 36*u, py = (-62 + Math.sin(a) * 42) * u;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fillStyle = bodyFill; ctx.fill();
+    ctx.strokeStyle = n.color; ctx.lineWidth = 3*u; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -104*u, 17*u, Math.PI, 0);
+    ctx.fillStyle = bodyFill; ctx.fill(); ctx.stroke();
+    eye(-13, -96, 4.5); eye(13, -96, 4.5); eye(0, -108, 5, n.color);
+    ctx.strokeStyle = n.color; ctx.lineWidth = 2*u;
+    [[-18,-66],[18,-66],[-18,-46],[18,-46],[0,-56]].forEach(function(p){
+      ctx.beginPath(); ctx.arc(p[0]*u, p[1]*u, 6.5*u, 0, Math.PI*2); ctx.stroke();
+    });
+    eye(0, -56, 3, n.color);
+  } else if (d.nucleo === "Chaos"){
+    /* estrella con púas y un ojo grande */
+    ctx.beginPath();
+    for (var j = 0; j < 24; j++){
+      var ang = j / 24 * Math.PI * 2 - Math.PI/2;
+      var rad = (j % 2 === 0 ? 52 : 34) * u;
+      var qx = Math.cos(ang) * rad, qy = -58*u + Math.sin(ang) * rad;
+      if (j === 0) ctx.moveTo(qx, qy); else ctx.lineTo(qx, qy);
+    }
+    ctx.closePath(); ctx.fillStyle = bodyFill; ctx.fill();
+    ctx.strokeStyle = n.color; ctx.lineWidth = 3*u; ctx.stroke();
+    shape([[-26,-6],[-34,-26],[-16,-24],[-12,-8]]);
+    shape([[26,-6],[34,-26],[16,-24],[12,-8]]);
+    eye(0, -66, 11);
+    eye(0, -66, 5, n.color);
+    ctx.beginPath();
+    ctx.arc(0, -44*u, 13*u, Math.PI*0.15, Math.PI*0.85);
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.6*u; ctx.stroke();
+    [-8, 0, 8].forEach(function(tx){
+      ctx.beginPath();
+      ctx.moveTo(tx*u, -36*u); ctx.lineTo((tx+3)*u, -29*u); ctx.lineTo((tx+6)*u, -36*u);
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2*u; ctx.stroke();
+    });
+  } else {
+    /* Energy: llama de plasma con rayo */
+    var wob = reducedMotion ? 0 : Math.sin(now * 0.006 + m.phase) * 4;
+    ctx.beginPath();
+    ctx.moveTo(0, (-124 + wob) * u);
+    ctx.bezierCurveTo(30*u, -96*u, 38*u, -70*u, 34*u, -42*u);
+    ctx.bezierCurveTo(30*u, -16*u, 16*u, -4*u, 0, -4*u);
+    ctx.bezierCurveTo(-16*u, -4*u, -30*u, -16*u, -34*u, -42*u);
+    ctx.bezierCurveTo(-38*u, -70*u, -26*u, -94*u, 0, (-124 + wob) * u);
+    ctx.closePath(); ctx.fillStyle = bodyFill; ctx.fill();
+    ctx.strokeStyle = n.color; ctx.lineWidth = 3*u; ctx.stroke();
+    shape([[-30,-58],[-50,-38],[-40,-30],[-24,-44]]);
+    shape([[30,-58],[50,-38],[40,-30],[24,-44]]);
+    eye(-10, -78, 4.5); eye(10, -78, 4.5);
+    ctx.beginPath();
+    var bolt = [[6,-62],[-9,-34],[1,-34],[-5,-14],[13,-42],[3,-42]];
+    bolt.forEach(function(p, i){ if (i === 0) ctx.moveTo(p[0]*u, p[1]*u); else ctx.lineTo(p[0]*u, p[1]*u); });
+    ctx.closePath();
+    ctx.fillStyle = n.color; ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.4*u; ctx.stroke();
+  }
+  /* garra de ataque */
+  if (lunge > 0.25){
+    ctx.shadowBlur = 22*u; ctx.shadowColor = n.color;
+    ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 4*u;
+    for (var s2 = -1; s2 <= 1; s2++){
+      ctx.beginPath();
+      ctx.arc(s2 * 16*u, -58*u, 52*u, -0.5, 0.9);
+      ctx.stroke();
+    }
+  }
+  ctx.shadowBlur = 0;
+  /* letrero nombre + ATK */
+  var label = d.name + " · ATK " + d.atk;
+  var fs = clamp(size * 0.135, 11, 21);
+  ctx.font = "700 " + fs + "px Rajdhani, sans-serif";
+  var tw = ctx.measureText(label).width;
+  var ly = -142*u - fs * 0.4;
+  ctx.beginPath();
+  var lx = -tw/2 - 10, lw = tw + 20, lh = fs + 11;
+  if (ctx.roundRect) ctx.roundRect(lx, ly - lh/2, lw, lh, lh/2);
+  else ctx.rect(lx, ly - lh/2, lw, lh);
+  ctx.fillStyle = "rgba(8,16,36,.85)"; ctx.fill();
+  ctx.strokeStyle = d.superior ? "#ffd76a" : n.color; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(label, 0, ly + 1);
+  ctx.restore();
+}
+
+/* ---------- Hoja imprimible ---------- */
+function drawMarker(ctx, mk, scale){
+  var cx = mk.cx * scale, cy = mk.cy * scale, size = MARKER_SIZE * scale;
+  var cell = size / 7;
+  ctx.fillStyle = "#ffffff";                       // zona de silencio
+  ctx.fillRect(cx - size*0.72, cy - size*0.72, size*1.44, size*1.44);
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(cx - size/2, cy - size/2, size, size);
+  for (var y = 0; y < 5; y++){
+    for (var x = 0; x < 5; x++){
+      if (mk.code[y*5 + x] === "1"){
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(cx - size/2 + (x+1)*cell, cy - size/2 + (y+1)*cell, cell, cell);
+      }
+    }
+  }
+}
+function renderBoardSheet(){
+  var scale = 1754;                                // alto A4 a 300 dpi aprox: 2480×1754
+  var cv = document.createElement("canvas");
+  cv.width = Math.round(BOARD_W * scale); cv.height = scale;
+  var ctx = cv.getContext("2d");
+  var mm = scale / 210;
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  /* marco y circuitos decorativos (claros, lejos de las marcas) */
+  ctx.strokeStyle = "#c7d8ee"; ctx.lineWidth = 3;
+  ctx.strokeRect(14*mm, 14*mm, cv.width - 28*mm, cv.height - 28*mm);
+  ctx.strokeStyle = "#dbe8f8"; ctx.lineWidth = 2.4;
+  var traces = [
+    [[58,42],[96,42],[96,64]], [[239,42],[201,42],[201,64]],
+    [[58,168],[96,168],[96,150]], [[239,168],[201,168],[201,150]],
+    [[70,105],[52,105]], [[227,105],[245,105]]
+  ];
+  traces.forEach(function(tr){
+    ctx.beginPath();
+    tr.forEach(function(p, i){
+      if (i === 0) ctx.moveTo(p[0]*mm, p[1]*mm); else ctx.lineTo(p[0]*mm, p[1]*mm);
+    });
+    ctx.stroke();
+    var last = tr[tr.length-1];
+    ctx.beginPath(); ctx.arc(last[0]*mm, last[1]*mm, 2.2*mm, 0, Math.PI*2);
+    ctx.fillStyle = "#b9d2f2"; ctx.fill();
+  });
+  /* título */
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "#12264a";
+  ctx.font = "800 " + Math.round(11.5*mm) + "px Orbitron, sans-serif";
+  ctx.fillText("DUELO NEURAL", cv.width/2, 30*mm);
+  ctx.fillStyle = "#4a6ea3";
+  ctx.font = "700 " + Math.round(4.6*mm) + "px Rajdhani, sans-serif";
+  ctx.fillText("T A B L E R O   A R", cv.width/2, 41*mm);
+  /* zonas de monstruos */
+  BOARD_ZONES.forEach(function(z, i){
+    var x = (z.cx - z.w/2) * scale, y = (z.cy - z.h/2) * scale;
+    var w = z.w * scale, h = z.h * scale;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 6*mm); else ctx.rect(x, y, w, h);
+    ctx.fillStyle = "#eef4ff"; ctx.fill();
+    ctx.strokeStyle = "#33507a"; ctx.lineWidth = 1.5*mm; ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(z.cx*scale, z.cy*scale, w*0.34, h*0.34, 0, 0, Math.PI*2);
+    ctx.strokeStyle = "#8fb4e2"; ctx.lineWidth = 0.9*mm;
+    ctx.setLineDash([3*mm, 2.2*mm]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#33507a";
+    ctx.font = "800 " + Math.round(5*mm) + "px Orbitron, sans-serif";
+    ctx.fillText("ZONA " + (i+1), z.cx*scale, y + 8*mm);
+  });
+  /* instrucciones */
+  ctx.fillStyle = "#33475f";
+  ctx.font = "600 " + Math.round(4.8*mm) + "px Rajdhani, sans-serif";
+  ctx.fillText("Imprime en A4 horizontal o muéstralo en otra pantalla.", cv.width/2, 188*mm);
+  ctx.fillStyle = "#6a7f99";
+  ctx.font = "600 " + Math.round(4.2*mm) + "px Rajdhani, sans-serif";
+  ctx.fillText("Apunta la cámara del juego a las 4 marcas de las esquinas y no las tapes con la mano.",
+               cv.width/2, 196*mm);
+  /* marcadores al final, con su zona de silencio limpia */
+  BOARD_MARKERS.forEach(function(mk){ drawMarker(ctx, mk, scale); });
+  return cv;
+}
+function downloadBoard(){
+  initAudio();
+  var cv = renderBoardSheet();
+  var done = function(blob){
+    if (!blob){ toast("No se pudo generar el tablero. Inténtalo otra vez.", 3000); return; }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = "tablero-duelo-neural.png";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+    toast("Tablero descargado: imprímelo en A4 horizontal o ábrelo en otra pantalla.", 3600);
+  };
+  if (cv.toBlob) cv.toBlob(done, "image/png");
+  else {
+    var a2 = document.createElement("a");
+    a2.href = cv.toDataURL("image/png"); a2.download = "tablero-duelo-neural.png";
+    document.body.appendChild(a2); a2.click(); a2.remove();
+  }
+}
+
+/* Ganchos de prueba (homografía + detector contra la hoja sintética) */
+window.__DN_TEST__ = {
+  computeHomography: computeHomography,
+  applyHomography: applyHomography,
+  invertHomography: invertHomography,
+  renderBoardSheet: renderBoardSheet,
+  loadAruco: loadAruco,
+  getDetector: function(){ return arucoDetector; },
+  markers: BOARD_MARKERS, zones: BOARD_ZONES, boardW: BOARD_W
+};
+
 
 /* ================= Arranque ================= */
 function begin(withCamera){
@@ -985,6 +1655,9 @@ document.addEventListener("fullscreenchange", function(){
 });
 
 $("startCamBtn").addEventListener("click", function(){ begin(true); });
+$("modeBtn").addEventListener("click", function(){ initAudio(); setBoardMode(!boardMode); });
+$("boardDlBtn").addEventListener("click", downloadBoard);
+$("startBoardBtn").addEventListener("click", downloadBoard);
 $("startTouchBtn").addEventListener("click", function(){ begin(false); });
 $("camBtn").addEventListener("click", function(){
   initAudio();
